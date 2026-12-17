@@ -1,0 +1,5 @@
+# F3MWARE
+
+Repositorio del equipo **F3MWARE** en el Hack 2026 CChC (18 al 20 de diciembre de 2026).
+
+**Track:** Agentes para el desarrollo del proyecto
