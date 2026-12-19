@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FaenApp</title>
+<link rel="icon" href="/static/chuzo-icono.png">
+<link rel="stylesheet" href="/static/estilos.css">
+</head>
+<body>
+<div id="app"></div>
+
+<!-- Chuzo: burbuja y chat (Jefe de Proyecto y Capataz) -->
+<div id="chuzo" hidden>
+  <div class="burbuja" id="chuzo-burbuja" hidden></div>
+  <button class="chuzo-boton" id="chuzo-boton" aria-label="Abrir chat con Chuzo">
+    <img src="/static/chuzo.jpg" alt=""><span class="contador" id="chuzo-contador" hidden></span>
+  </button>
+  <section class="chat" id="chat" hidden aria-label="Chat con Chuzo">
+    <header>
+      <img src="/static/chuzo.jpg" alt="">
+      <div><b>Chuzo</b><small id="chat-sub">Agente de coordinación</small></div>
+      <button class="cerrar" id="chat-cerrar" aria-label="Cerrar chat">✕</button>
+    </header>
+    <div class="chat-cuerpo" id="chat-cuerpo"></div>
+    <form class="chat-entrada" id="chat-form">
+      <input id="chat-input" autocomplete="off" placeholder="Escribe un número o una pregunta…">
+      <button class="enviar" aria-label="Enviar">➤</button>
+    </form>
+  </section>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
