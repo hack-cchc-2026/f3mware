@@ -24,6 +24,7 @@
     </header>
     <div class="chat-cuerpo" id="chat-cuerpo"></div>
     <form class="chat-entrada" id="chat-form">
+      <button type="button" class="mic" id="chat-mic" aria-label="Grabar un audio" title="Grabar un audio">🎙️</button>
       <input id="chat-input" autocomplete="off" placeholder="Escribe un número o una pregunta…">
       <button class="enviar" aria-label="Enviar">➤</button>
     </form>
@@ -31,6 +32,9 @@
 </div>
 <div id="toast" role="status"></div>
 
+<script src="/static/voz.js"></script>
+<script src="/static/edificio.js"></script>
+<script src="/static/prevencion.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

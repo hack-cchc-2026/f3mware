@@ -54,7 +54,7 @@ h3 { font-size: 17px; margin: 14px 0 8px; }
 .hero blockquote { font-size: clamp(20px, 3.5vw, 30px); margin: 18px 0 28px; max-width: 640px; color: #e5e9ef; }
 .hero .acciones { display: flex; gap: 12px; flex-wrap: wrap; }
 .hero .mascota { position: absolute; right: 6%; bottom: 8%; display: flex; align-items: flex-end; gap: 10px; }
-.hero .mascota img { width: clamp(90px, 14vw, 150px); }
+.hero .mascota img { width: clamp(140px, 24vw, 280px); }
 .hero .mascota .dice { background: #fff; color: var(--texto); border-radius: 16px 16px 4px 16px; padding: 12px 14px;
                        font-size: 16px; max-width: 220px; margin-bottom: 70px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .hero .rasgos { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 34px; }
@@ -255,3 +255,66 @@ details.tarjeta > summary { cursor: pointer; font-weight: 700; font-size: 18px; 
 img[src*="chuzo"] { border-radius: 50%; object-fit: cover; aspect-ratio: 1 / 1; }
 .hero .mascota img, .acceso .panel img { border: 4px solid var(--amarillo); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .chuzo-boton img { border: 0; }
+
+/* ---- Vista de edificio, pestañas, vigilancia de Chuzo y micrófono ---- */
+.pestanas { display: flex; gap: 6px; margin-bottom: 12px; }
+.pestanas button { border: 1px solid var(--borde); background: #fff; border-radius: 99px; padding: 8px 16px; font-weight: 700; font-size: 15px; color: var(--suave); }
+.pestanas button.act { background: var(--carbon); color: #fff; border-color: var(--carbon); }
+.ed-barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+.ed-barra button { border: 1px solid var(--borde); background: #fff; border-radius: 8px; padding: 7px 12px; font-size: 14px; color: var(--texto); }
+.ed-barra label { color: var(--suave); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.ed-barra input { width: auto; padding: 0; }
+.ed-sep { width: 8px; }
+.ed-ley { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; margin-bottom: 8px; }
+.ed-ley span { display: inline-flex; align-items: center; gap: 6px; background: #faf9f6; border: 1px solid var(--borde); border-radius: 99px; padding: 2px 10px; }
+.ed-ley i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
+.ed-i-rojo { background: repeating-linear-gradient(45deg, #d9534f 0 3px, #fbe3e1 3px 6px); }
+.ed-i-pausa { background: repeating-linear-gradient(45deg, #9aa3af 0 3px, #f1eee8 3px 6px); }
+.ed-i-base { border: 1px dashed #9aa3af; background: #fff; }
+.ed-caja { height: 540px; overflow: auto; border: 1px solid var(--borde); border-radius: 12px; background: #fff; cursor: grab; position: relative;
+           resize: vertical; user-select: none; -webkit-user-select: none; }
+.ed-caja.arr { cursor: grabbing; }
+.ed-caja:fullscreen { height: 100vh; }
+.ed-cab { display: flex; position: sticky; top: 0; z-index: 4; width: max-content; min-width: 100%; background: #fff; border-bottom: 1px solid var(--borde); }
+.ed-esq { position: sticky; left: 0; z-index: 5; flex: none; background: var(--papel); border-right: 1px solid var(--borde); font-size: 12px; color: var(--suave);
+          padding: 36px 12px 0; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.ed-fil { display: flex; width: max-content; min-width: 100%; }
+#ed-eti { position: sticky; left: 0; z-index: 3; flex: none; background: #fff; border-right: 1px solid var(--borde); box-shadow: 2px 0 6px rgba(31, 38, 48, .06); }
+.ed-ayuda { margin: 6px 0 0; }
+@media (max-width: 700px) { .ed-caja { height: 460px; } .ed-barra label { font-size: 13px; } }
+
+.vigilancia { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #fff; border: 1px solid var(--borde); border-left: 4px solid var(--naranjo);
+              border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+.vigilancia .ej { color: var(--suave); }
+.vigilancia .ej b { color: var(--texto); }
+
+.chat-entrada .mic, .wa-entrada button.mic { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1px solid var(--borde); background: #fff; font-size: 18px; }
+.chat-entrada .mic.grabando, .wa-entrada button.mic.grabando { background: #e53935; color: #fff; border-color: #e53935; animation: latido 1s infinite; }
+@keyframes latido { 50% { box-shadow: 0 0 0 8px rgba(229, 57, 53, .2); } }
+.columnas > * { min-width: 0; }          /* la caja del edificio se desliza dentro de su tarjeta, sin ensanchar la página */
+.ed-caja { max-width: 100%; }
+
+.ed-i-riesgo { background: linear-gradient(90deg, #4f9d3a, #e08a00, #d9534f) !important; }
+.telefono header .atras { color: #fff; font-size: 26px; text-decoration: none; padding: 0 10px 0 2px; line-height: 1; }
+
+.vigilancia .ej { cursor: help; }
+.chico-btn { padding: 4px 12px; font-size: 14px; margin-left: auto; }
+.velo { position: fixed; inset: 0; background: rgba(20,24,30,.55); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ventana { position: relative; background: #fff; border-radius: 16px; padding: 22px; width: min(720px, 100%); max-height: 88vh; overflow: auto; }
+.ventana .cerrar { position: absolute; right: 12px; top: 10px; border: 0; background: transparent; font-size: 20px; width: 40px; height: 40px; }
+.ventana h2 { margin: 0 0 4px; } .ventana h3 { margin: 18px 0 6px; }
+.clima-fila { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+.cd { flex: none; width: 58px; text-align: center; border: 1px solid var(--borde); border-radius: 12px; padding: 6px 2px; background: #faf9f6; cursor: help; }
+.cd.riesgo { background: #fdf0d5; border-color: #e08a00; }
+.cd span { display: block; font-size: 24px; } .cd small { display: block; color: var(--suave); font-size: 11px; }
+.avisos { list-style: none; padding: 0; margin: 0; } .avisos li { padding: 7px 0; border-bottom: 1px solid var(--borde); font-size: 15px; }
+
+.ed-ayuda-btn { border: 1px dashed var(--borde); background: #fff; border-radius: 99px; padding: 2px 12px; font-size: 13px; cursor: pointer; }
+.guia { width: 100%; border-collapse: collapse; font-size: 15px; } .guia td { padding: 6px 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.guia td:first-child { white-space: nowrap; width: 1%; } .guia .chip { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -1px; }
+
+.vigilancia .glosa { flex-basis: 100%; color: var(--suave); font-size: 13px; line-height: 1.4; }
+
+table.gantt th b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.2; overflow-wrap: anywhere; }
+table.gantt th.dia { width: 84px; }
+table.gantt td { position: relative; }

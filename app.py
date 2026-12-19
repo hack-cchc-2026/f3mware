@@ -7,14 +7,21 @@ Abre:     http://localhost:8000
 
 from __future__ import annotations
 
+import base64
 import os
+import threading
+import time
 import urllib.parse
+import urllib.request
+from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 try:
@@ -25,11 +32,38 @@ except ImportError:
 
 import agente
 import almacen
+import audio
 import chuzo
+import importar_gantt
+import prevencion
 from motor import estado_actual, estado_proyecto, fecha
 
 BASE = Path(__file__).parent
-app = FastAPI(title="FaenApp")
+INTERVALO_VIGILANCIA = int(os.getenv("FAENAPP_VIGILANCIA_MIN", "360")) * 60  # Chuzo revisa clima y suministros cada 6 h
+
+
+def _vigilar() -> None:
+    """Chuzo revisa los 3 ejes por su cuenta y avisa las alertas nuevas (una sola vez cada una)."""
+    time.sleep(8)
+    while True:
+        try:
+            with almacen.BLOQUEO:
+                for pid in almacen.ids_proyectos():
+                    p = almacen.cargar(pid)
+                    if chuzo.avisar_prevencion(p):
+                        almacen.guardar(p)
+        except Exception as e:  # noqa: BLE001 — la vigilancia nunca debe tumbar el servidor
+            print("vigilancia:", type(e).__name__, e)
+        time.sleep(INTERVALO_VIGILANCIA)
+
+
+@asynccontextmanager
+async def _vida(_app):
+    threading.Thread(target=_vigilar, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="FaenApp", lifespan=_vida)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 almacen.iniciar()
 DEMO = os.getenv("FAENAPP_DEMO", "1") != "0"
@@ -258,8 +292,18 @@ def cerrar_dia(pid: str, d: CierreDia, request: Request):
         acum = p.setdefault("demo_acum", {}).setdefault(fid, {})
         acum[sector] = max(acum.get(sector, 0.0), est2["avance"][fid][sector])
         chuzo.avisar_propuesta(p, agente.revisar(p, nuevo_imprevisto=nuevo))
+        chuzo.avisar_prevencion(p)
         almacen.guardar(p)
         return chuzo.vista_proyecto(p, u)
+
+
+@app.delete("/api/proyectos/{pid}")
+def eliminar_proyecto(pid: str, request: Request):
+    """Solo el Jefe de Proyecto de ese proyecto. Queda una copia en datos/papelera/."""
+    u, p, m = proyecto_de(request, pid, ("jefe",))
+    with almacen.BLOQUEO:
+        almacen.eliminar(pid)
+    return {"ok": True, "nombre": p["nombre"]}
 
 
 @app.delete("/api/proyectos/{pid}/registro")
@@ -288,6 +332,7 @@ def revisar_estado(pid: str, request: Request):
         u, p, _ = proyecto_de(request, pid, ("jefe",))
         prop = agente.revisar(p)
         chuzo.avisar_propuesta(p, prop)
+        chuzo.avisar_prevencion(p)
         almacen.guardar(p)
         return chuzo.vista_proyecto(p, u) | {"nueva_propuesta": prop["id"] if prop else None}
 
@@ -393,8 +438,205 @@ def siguiente_dia(pid: str, request: Request):
             almacen.bitacora(p, "Sistema", "Demo: se simuló el cierre de " + ", ".join(sim) + ".")
         p["dia_actual"] += 1
         chuzo.avisar_propuesta(p, agente.revisar(p))
+        chuzo.avisar_prevencion(p)
         almacen.guardar(p)
         return chuzo.vista_proyecto(p, u)
+
+
+# ---------------------------------------------------------------------------
+# Nuevo proyecto desde una carta Gantt en Excel
+# ---------------------------------------------------------------------------
+
+MAX_EXCEL = 5 * 1024 * 1024
+
+
+@app.get("/api/plantilla-gantt")
+def plantilla_gantt():
+    """Plantilla de Excel con el formato que entiende el importador."""
+    import tempfile
+    ruta = Path(tempfile.mkdtemp()) / "plantilla_carta_gantt.xlsx"
+    importar_gantt.plantilla(str(ruta))
+    return FileResponse(ruta, filename="plantilla_carta_gantt.xlsx",
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.post("/api/proyectos/importar")
+async def importar_proyecto(request: Request, nombre: str, inicio: str, dia: int = 1):
+    """El cuerpo es el archivo .xlsx. Crea el proyecto y deja a quien lo sube como su Jefe de Proyecto."""
+    import io
+    u = actual(request)
+    if u["rol"] != "jefe":
+        raise HTTPException(403, "Solo un Jefe de Proyecto puede crear proyectos")
+    nombre = nombre.strip()[:80]
+    if len(nombre) < 3:
+        raise HTTPException(400, "Escribe el nombre del proyecto")
+    try:
+        date.fromisoformat(inicio)
+    except ValueError:
+        raise HTTPException(400, "La fecha de inicio debe ser AAAA-MM-DD")
+    datos = await request.body()
+    if not datos or len(datos) > MAX_EXCEL:
+        raise HTTPException(400, "Sube una carta Gantt (.xlsx o .pdf) de hasta 5 MB")
+    try:
+        filas, av1 = importar_gantt.leer_filas(io.BytesIO(datos))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"No pude leer la carta Gantt: {e}")
+    with almacen.BLOQUEO:
+        p, av2 = importar_gantt.construir(filas, nombre, inicio, max(1, min(150, dia)), u["email"])
+        base, n = p["id"], 2
+        while (almacen.PROYECTOS / f"{p['id']}.json").exists():
+            p["id"] = f"{base}-{n}"
+            n += 1
+        almacen.bitacora(p, u["nombre"], f"Importó la carta Gantt desde archivo ({len(filas)} tareas).", "info")
+        almacen.guardar(p)
+    return {"id": p["id"], "avisos": av1 + av2, "pisos": len(p["sectores"]), "frentes": len(p["frentes"])}
+
+
+# ---------------------------------------------------------------------------
+# Prevención: clima, materiales y subcontratos
+# ---------------------------------------------------------------------------
+
+class AccionPrevencion(BaseModel):
+    id: str
+    accion: str          # enterado | posponer | confirmado | registrar
+    comentario: str = ""
+
+
+@app.get("/api/proyectos/{pid}/prevencion")
+def ver_prevencion(pid: str, request: Request):
+    u, p, m = proyecto_de(request, pid, ("jefe", "capataz"))
+    frente = m["frente"] if m["rol"] == "capataz" else None
+    return {"vigilancia": prevencion.estado_vigilancia(p), "alertas": chuzo.alertas_prevencion(p, frente),
+            "suministros": p.get("suministros", []) if m["rol"] == "jefe" else [],
+            "clima": prevencion.panel_clima(p)}
+
+
+@app.post("/api/proyectos/{pid}/prevencion/accion")
+def accion_prevencion(pid: str, d: AccionPrevencion, request: Request):
+    with almacen.BLOQUEO:
+        u, p, _ = proyecto_de(request, pid, ("jefe", "capataz"))
+        try:
+            r = chuzo.resolver_prevencion(p, u, d.id, d.accion, d.comentario.strip()[:300])
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        almacen.guardar(p)
+        return chuzo.vista_proyecto(p, u) | {"propuesta_creada": bool(r["propuesta"])}
+
+
+@app.post("/api/proyectos/{pid}/prevencion/clima/actualizar")
+def actualizar_clima(pid: str, request: Request):
+    """Fuerza la descarga del pronóstico (normalmente se renueva solo cada 7 días)."""
+    with almacen.BLOQUEO:
+        u, p, _ = proyecto_de(request, pid, ("jefe",))
+        c = prevencion.clima(p, forzar=True)
+        chuzo.avisar_prevencion(p)
+        almacen.guardar(p)
+        return {"estado": c["estado"], "obtenido": c["obtenido"]} | {"vista": chuzo.vista_proyecto(p, u)}
+
+
+class Suministro(BaseModel):
+    tipo: str = "material"            # material | subcontrato
+    nombre: str
+    proveedor: str = ""
+    frente: str | None = None
+    sector: str | None = None
+    fecha_entrega: str | None = None   # AAAA-MM-DD
+    fecha_necesaria: str | None = None
+    estado: str = "pendiente"          # pendiente | confirmado | entregado
+    responsable: str = ""
+    revisar_cada_dias: int = 14
+
+
+@app.post("/api/proyectos/{pid}/suministros")
+def agregar_suministro(pid: str, d: Suministro, request: Request):
+    with almacen.BLOQUEO:
+        u, p, _ = proyecto_de(request, pid, ("jefe",))
+        if d.tipo not in ("material", "subcontrato"):
+            raise HTTPException(400, "El tipo debe ser material o subcontrato")
+        for f in (d.fecha_entrega, d.fecha_necesaria):
+            if f:
+                try:
+                    prevencion.dt.date.fromisoformat(f)
+                except ValueError:
+                    raise HTTPException(400, "Las fechas van como AAAA-MM-DD")
+        sid = f"S{len(p.setdefault('suministros', [])) + 1}"
+        item = d.model_dump() | {"id": sid}
+        p["suministros"].append(item)
+        almacen.bitacora(p, u["nombre"], f"Registró {d.tipo}: {d.nombre} ({d.proveedor or 'sin proveedor'}).", "info")
+        chuzo.avisar_prevencion(p)
+        almacen.guardar(p)
+        return chuzo.vista_proyecto(p, u)
+
+
+class EstadoSuministro(BaseModel):
+    estado: str | None = None
+    fecha_entrega: str | None = None
+
+
+@app.post("/api/proyectos/{pid}/suministros/{sid}")
+def actualizar_suministro(pid: str, sid: str, d: EstadoSuministro, request: Request):
+    with almacen.BLOQUEO:
+        u, p, _ = proyecto_de(request, pid, ("jefe", "capataz"))
+        s = next((x for x in p.get("suministros", []) if x["id"] == sid), None)
+        if not s:
+            raise HTTPException(404, "Suministro no encontrado")
+        if d.estado in ("pendiente", "confirmado", "entregado"):
+            s["estado"] = d.estado
+        if d.fecha_entrega:
+            try:
+                prevencion.dt.date.fromisoformat(d.fecha_entrega)
+            except ValueError:
+                raise HTTPException(400, "La fecha va como AAAA-MM-DD")
+            s["fecha_entrega"] = d.fecha_entrega
+        almacen.bitacora(p, u["nombre"], f"Actualizó {s['nombre']}: {s['estado']}"
+                         + (f", entrega {s['fecha_entrega']}" if s.get("fecha_entrega") else "") + ".", "info")
+        chuzo.avisar_prevencion(p)
+        almacen.guardar(p)
+        return chuzo.vista_proyecto(p, u)
+
+
+# ---------------------------------------------------------------------------
+# Voz a texto
+# ---------------------------------------------------------------------------
+
+MAX_AUDIO = 15 * 1024 * 1024
+
+
+@app.post("/api/transcribir")
+async def transcribir(request: Request):
+    """Recibe el audio (WAV) grabado en la página y devuelve el texto. Whisper corre local: gratis y sin enviar datos afuera."""
+    actual(request)
+    datos = await request.body()
+    if len(datos) > MAX_AUDIO:
+        raise HTTPException(413, "El audio es muy largo")
+    r = await run_in_threadpool(audio.transcribir, datos)
+    if not r["ok"]:
+        raise HTTPException(422, r["error"])
+    return {"texto": r["texto"], "clasificacion": prevencion.clasificar(r["texto"])}
+
+
+@app.post("/api/whatsapp/simular-audio")
+async def simular_audio(request: Request):
+    """Simulador de WhatsApp con audio real: se transcribe y se procesa igual que un audio de WhatsApp."""
+    u = actual(request)
+    datos = await request.body()
+    r = await run_in_threadpool(audio.transcribir, datos)
+    if not r["ok"]:
+        raise HTTPException(422, r["error"])
+    with almacen.BLOQUEO:
+        chuzo.whatsapp_entrante(u["telefono"], r["texto"][:600], audio=True)
+    return {"telefono": u["telefono"], "mensajes": _conversacion(u)}
+
+
+def _bajar_audio_twilio(url: str) -> bytes:
+    sid, token = os.getenv("TWILIO_ACCOUNT_SID", ""), os.getenv("TWILIO_AUTH_TOKEN", "")
+    req = urllib.request.Request(url)
+    if sid and token:
+        req.add_header("Authorization", "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode())
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read(MAX_AUDIO + 1)
 
 
 # ---------------------------------------------------------------------------
@@ -434,14 +676,24 @@ async def webhook_whatsapp(request: Request):
     """
     Webhook para WhatsApp real (formato Twilio). Configura en Twilio:
     "When a message comes in" → https://<tu-servidor>/api/whatsapp/webhook (POST).
-    Los audios necesitan un servicio de transcripción: por ahora se pide escribirlos.
+    Los audios se transcriben con Whisper local (audio.py).
     """
     datos = urllib.parse.parse_qs((await request.body()).decode())
     tel = (datos.get("From", [""])[0]).replace("whatsapp:", "")
     texto = datos.get("Body", [""])[0]
-    if datos.get("NumMedia", ["0"])[0] != "0" and not texto:
-        respuestas = ["Recibí tu audio, pero aún no puedo transcribirlo por aquí. ¿Me lo escribes, por favor?"]
-        almacen.wa_registrar(almacen.normalizar_telefono(tel), "entrante", "[audio]", audio=True)
+    es_audio = datos.get("NumMedia", ["0"])[0] != "0" and not texto
+    if es_audio:
+        # Audio de WhatsApp (OGG/Opus): se baja de Twilio y se transcribe con Whisper local.
+        try:
+            r = await run_in_threadpool(lambda: audio.transcribir(_bajar_audio_twilio(datos["MediaUrl0"][0])))
+        except Exception as e:  # noqa: BLE001
+            r = {"ok": False, "error": f"No pude bajar el audio ({type(e).__name__})"}
+        if r["ok"]:
+            with almacen.BLOQUEO:
+                respuestas = chuzo.whatsapp_entrante(tel, r["texto"][:600], audio=True)
+        else:
+            respuestas = ["Recibí tu audio, pero no pude transcribirlo. ¿Me lo escribes, por favor?"]
+            almacen.wa_registrar(almacen.normalizar_telefono(tel), "entrante", "[audio sin transcribir]", audio=True)
     else:
         with almacen.BLOQUEO:
             respuestas = chuzo.whatsapp_entrante(tel, texto)

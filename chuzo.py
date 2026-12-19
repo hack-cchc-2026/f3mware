@@ -21,6 +21,7 @@ import urllib.request
 
 import agente
 import almacen
+import prevencion
 from motor import (JORNADA_HORAS, choques, cronograma, estado_actual, estado_proyecto, fecha,
                    proyectar)
 
@@ -115,6 +116,19 @@ def resumen_semana(p: dict, semana: int | None = None) -> list[str]:
     return lineas
 
 
+def _alerta_prevencion(p: dict, a: dict) -> dict:
+    return {"tipo": "prevencion", "id": a["id"], "eje": a["eje"], "nivel": a["nivel"], "titulo": a["titulo"],
+            "detalle": a["detalle"], "consecuencia": a["consecuencia"], "sugerencia": a["sugerencia"],
+            "frente": a.get("frente"), "sector": a.get("sector"), "dias": a.get("dias", 0),
+            "responsable": a.get("responsable"), "fuente": a.get("fuente"), "motivo": a["detalle"],
+            "fecha": fecha(p, p["dia_actual"])}
+
+
+def alertas_prevencion(p: dict, frente: str | None = None) -> list[dict]:
+    """Alertas preventivas (clima, materiales y subcontratos) aún sin revisar. Un capataz ve solo las de su frente."""
+    return [_alerta_prevencion(p, a) for a in prevencion.alertas(p) if frente is None or a.get("frente") == frente]
+
+
 def alertas_jefe(p: dict) -> list[dict]:
     salida = []
     for pr in p["propuestas"]:
@@ -130,15 +144,18 @@ def alertas_jefe(p: dict) -> list[dict]:
                        "titulo": f"{c['frente_nombre']} quedaría {c['dias']} días parada en {c['sector']}",
                        "motivo": motivo, "verificado_por": (imp or {}).get("verificado_por"),
                        "fecha": fecha(p, pr["creada_dia"])})
-    return salida
+    return salida + alertas_prevencion(p)
 
 
 def alertas_capataz(p: dict, u: dict) -> list[dict]:
     m = almacen.miembro(p, u["id"])
     fid = m["frente"] if m else None
-    return [{"tipo": "mensaje", "id": x["id"], "titulo": f"Mensaje de {x['de_nombre']} ({nombre_frente(p, x['frente'])})",
-             "motivo": x["texto"], "audio": x.get("audio", False), "fecha": fecha(p, x["dia"])}
+    msgs = [{"tipo": "mensaje", "id": x["id"], "titulo": f"Mensaje de {x['de_nombre']} ({nombre_frente(p, x['frente'])})",
+             "motivo": x["texto"], "audio": x.get("audio", False), "fecha": fecha(p, x["dia"]),
+             "eje": x.get("eje"), "tipo_sugerido": x.get("tipo_sugerido"), "dias_sugeridos": x.get("dias_sugeridos"),
+             "sector": x.get("sector")}
             for x in p.get("mensajes", []) if x["estado"] == "por_verificar" and x["frente"] == fid]
+    return msgs + alertas_prevencion(p, fid)
 
 
 def alertas_para(p: dict, u: dict) -> list[dict]:
@@ -163,9 +180,77 @@ def avisar_propuesta(p: dict, prop: dict | None) -> None:
     c = prop["choque"]
     texto = (f"Chuzo · {p['nombre']}: alerta pendiente de revisión. {c['frente_nombre']} quedaría "
              f"{c['dias']} días parada en {c['sector']} desde el {fecha(p, c['desde'])}. "
-             f"Revisa las alternativas en FaenApp: {LINK_APP}")
+             "")
     for j in jefes(p):
         avisar_usuario(j, texto)
+
+
+def avisar_prevencion(p: dict, maximo: int = 5) -> int:
+    """
+    Chuzo avisa por WhatsApp las alertas preventivas nuevas (una sola vez cada una): al Jefe de Proyecto y al capataz
+    del frente afectado. Devuelve cuántas avisó. Solo avisa: no cambia la programación.
+    """
+    if not p.get("agente_activo", True):
+        return 0
+    enviados = p.setdefault("avisos_enviados", [])
+    n = 0
+    for a in prevencion.alertas(p):
+        if a["id"] in enviados or n >= maximo:
+            continue
+        icono = {"clima": "🌧️", "suministros": "📦"}.get(a["eje"], "⚠️")
+        texto = (f"Chuzo · {p['nombre']} {icono} Alerta preventiva ({'clima' if a['eje'] == 'clima' else 'materiales y subcontratos'}): "
+                 f"{a['titulo']}. {a['detalle']} {a['consecuencia']}")
+        destinos = list(jefes(p))
+        cap = capataz_de_frente(p, a["frente"]) if a.get("frente") else None
+        if cap:
+            destinos.append(cap)
+        for u in destinos:
+            avisar_usuario(u, texto)
+        enviados.append(a["id"])
+        almacen.bitacora(p, "Chuzo", f"Alerta preventiva ({a['eje']}): {a['titulo']}. Avisé a "
+                         + ", ".join(u["nombre"] for u in destinos) + ".", "alerta")
+        n += 1
+    return n
+
+
+def resolver_prevencion(p: dict, u: dict, aid: str, accion: str, comentario: str = "") -> dict:
+    """
+    Acciones sobre una alerta preventiva.
+      enterado    la dejo revisada (sigue en la bitácora)       · posponer  la oculto sin resolverla
+      confirmado  el proveedor confirmó la entrega / se revisó el subcontrato
+      registrar   (solo Jefe) la registro como imprevisto preventivo → Chuzo recalcula y propone alternativas
+    """
+    a = next((x for x in prevencion.alertas(p, incluir_revisadas=True) if x["id"] == aid), None)
+    if not a:
+        raise ValueError("Esa alerta ya no está vigente")
+    m = almacen.miembro(p, u["id"])
+    if accion == "registrar" and m["rol"] != "jefe":
+        raise PermissionError("Solo el Jefe de Proyecto puede registrarla como imprevisto")
+    estado = {"enterado": "enterado", "posponer": "pospuesta", "confirmado": "resuelta", "registrar": "registrada"}.get(accion)
+    if not estado:
+        raise ValueError("Acción no válida")
+    prop = None
+    if accion == "confirmado" and a.get("suministro"):
+        for s in p.get("suministros", []):
+            if s["id"] == a["suministro"]:
+                hoy = prevencion.fecha_de(p, p["dia_actual"]).isoformat()
+                if s["tipo"] == "subcontrato":
+                    s["ultima_revision"] = hoy
+                else:
+                    s["estado"], s["confirmada_el"] = "confirmado", hoy
+    if accion == "registrar":
+        dias = max(1, min(30, int(a.get("dias") or 1)))
+        p.setdefault("imprevistos", []).append({
+            "dia": max(a["dia_inicio"] - 1, 0), "frente": a["frente"], "tipo": a["tipo_imprevisto"], "dias": dias,
+            "texto": f"Preventivo: {a['titulo']}" + (f" — {comentario}" if comentario else ""),
+            "autor": "Chuzo", "verificado_por": u["nombre"], "preventivo": True})
+        prop = agente.revisar(p, nuevo_imprevisto=True)
+        avisar_propuesta(p, prop)
+    p.setdefault("prevencion_estado", {})[aid] = {"estado": estado, "por": u["nombre"], "dia": p["dia_actual"],
+                                                  "comentario": comentario}
+    almacen.bitacora(p, u["nombre"], f"Alerta preventiva «{a['titulo']}»: {estado}" + (f". {comentario}" if comentario else "."),
+                     "imprevisto" if accion == "registrar" else "info")
+    return {"alerta": a, "propuesta": prop}
 
 
 def aprobar(p: dict, prop_id: str, alternativa: str, comentario: str, por: dict) -> dict:
@@ -178,7 +263,7 @@ def aprobar(p: dict, prop_id: str, alternativa: str, comentario: str, por: dict)
             cap = capataz_de_frente(p, fid)
             if cap:
                 avisar_usuario(cap, f"Chuzo · {p['nombre']}: {por['nombre']} definió un cambio para "
-                                    f"{prop['choque']['sector']}: «{comentario}». Revisa FaenApp.")
+                                    f"{prop['choque']['sector']}: «{comentario}».")
         return prop
     for m in prop["mensajes"].get(prop["decision"]["alternativa"], []):
         nombre = m["para"].split(" (")[0]
@@ -297,6 +382,8 @@ def _contexto(p: dict, u: dict) -> dict:
     e = estado_proyecto(p)
     return {"proyecto": p["nombre"], "hoy": fecha(p, p["dia_actual"]), "estado": e,
             "resumen_semana": resumen_semana(p), "alertas_pendientes": [a["titulo"] for a in alertas_para(p, u)],
+            "alertas_preventivas": [{"eje": a["eje"], "titulo": a["titulo"], "consecuencia": a["consecuencia"]}
+                                    for a in prevencion.alertas(p)][:6],
             "frentes": [{"nombre": f["nombre"], "capataz": f["capataz"], "dotacion": f["dotacion"]} for f in p["frentes"]],
             "imprevistos_vigentes": [i for i in p.get("imprevistos", []) if i["dia"] + i["dias"] >= p["dia_actual"]]}
 
@@ -341,9 +428,17 @@ def _respuesta_reglas(p: dict, u: dict, texto: str) -> str:
         return ("No tienes alertas pendientes." if not al else
                 "Tienes estas alertas:\n" + "\n".join(f"{i}. {a['titulo']}" for i, a in enumerate(al, 1))
                 + "\nEscribe el número para revisarla.")
-    if any(k in t for k in ("clima", "lluvia", "tiempo")):
-        return ("Todavía no estoy conectado a un servicio del clima. Si llueve y se detiene un frente, "
-                "pídele al capataz que lo informe como imprevisto y recalculo el programa.")
+    if any(k in t for k in ("clima", "lluvia", "viento", "tiempo", "pronostico", "pronóstico")):
+        al = [a for a in prevencion.alertas(p) if a["eje"] == "clima"]
+        c = prevencion.clima(p)
+        base = {"vigente": "Pronóstico de Open-Meteo", "demo": "Pronóstico de demostración",
+                "desactualizado": "Pronóstico desactualizado (sin conexión)", "sin_datos": "Sin pronóstico"}[c["estado"]]
+        return (base + ". " + ("No veo riesgos de clima para los próximos días." if not al else
+                "Riesgos próximos:\n" + "\n".join(f"• {a['titulo']}. {a['consecuencia']}" for a in al[:4])))
+    if any(k in t for k in ("material", "subcontrat", "proveedor", "entrega")):
+        al = [a for a in prevencion.alertas(p) if a["eje"] == "suministros"]
+        return ("No hay alertas de materiales ni subcontratos." if not al else
+                "Materiales y subcontratos:\n" + "\n".join(f"• {a['titulo']}. {a['detalle']}" for a in al[:4]))
     if any(k in t for k in ("ley", "norma", "decreto")):
         return "No reviso normativa: consúltalo con el prevencionista o el ITO de la obra."
     return ("Puedo darte el resumen de la semana, la fecha de entrega o tus alertas pendientes. "
@@ -382,8 +477,7 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
         return ["Hola, soy Chuzo de FaenApp 👷. Tu número no está registrado en ningún proyecto. "
                 "Pídele a tu jefe de proyecto que te envíe la invitación."]
     if u["rol"] != "obrero":
-        return [f"Hola {u['nombre'].split()[0]}, por WhatsApp te aviso de las alertas por revisar. "
-                f"Para revisarlas y decidir, entra a FaenApp: {LINK_APP}"]
+        return [f"Hola {u['nombre'].split()[0]}, tienes alertas por revisar."]
 
     ses = almacen.wa_sesion(telefono)
     estado = ses.get("estado", "inicio")
@@ -426,11 +520,16 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
     if estado == "escribir":
         if len(texto) < 4:
             return ["Cuéntame un poco más de lo que pasó, por favor."]
+        cl = prevencion.clasificar(texto, almacen.cargar(ses["proyecto"])["sectores"])
         almacen.wa_guardar_sesion(telefono, {"estado": "confirmar", "proyecto": ses["proyecto"],
-                                             "borrador": texto, "audio": audio})
+                                             "borrador": texto, "audio": audio, "clasif": cl})
+        entendi = ""
+        if cl["eje"] != "otro":
+            entendi = (f"\nEntendí: {'clima' if cl['eje'] == 'clima' else 'materiales o subcontratos'}"
+                       + (f" en {cl['sector']}" if cl["sector"] else "") + (f", unos {cl['dias']} día(s)" if cl["dias"] else "") + ".")
         if audio:
-            return [f"Transcribí tu audio:\n«{texto}»\n¿Está correcto?\n1. Sí, enviar al capataz\n2. No, corregir"]
-        return [f"Tu mensaje:\n«{texto}»\n¿Lo envío al capataz?\n1. Sí, enviar\n2. No, corregir"]
+            return [f"Transcribí tu audio:\n«{texto}»{entendi}\n¿Está correcto?\n1. Sí, enviar al capataz\n2. No, corregir"]
+        return [f"Tu mensaje:\n«{texto}»{entendi}\n¿Lo envío al capataz?\n1. Sí, enviar\n2. No, corregir"]
 
     if estado == "confirmar":
         if _es_si(texto):
@@ -440,6 +539,8 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
                 msg = {"id": secrets.token_hex(4), "dia": p["dia_actual"], "de": u["id"], "de_nombre": u["nombre"],
                        "frente": m["frente"] if m else None, "texto": ses["borrador"],
                        "audio": ses.get("audio", False), "estado": "por_verificar"}
+                cl = ses.get("clasif") or {}
+                msg.update(eje=cl.get("eje"), tipo_sugerido=cl.get("tipo"), dias_sugeridos=cl.get("dias"), sector=cl.get("sector"))
                 p.setdefault("mensajes", []).append(msg)
                 almacen.bitacora(p, u["nombre"], f"Envió un mensaje por WhatsApp para revisar: «{msg['texto']}»",
                                  "mensaje")
@@ -448,7 +549,7 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
             almacen.wa_guardar_sesion(telefono, {"estado": "inicio"})
             if cap:
                 avisar_usuario(cap, f"Chuzo · {p['nombre']}: tienes un mensaje de {u['nombre']} por revisar y aprobar. "
-                                    f"Revísalo en FaenApp: {LINK_APP}")
+                                    "")
             return [f"Enviado ✅{' a ' + cap['nombre'] if cap else ''}. Te aviso cuando lo revise."]
         if _es_no(texto):
             almacen.wa_guardar_sesion(telefono, {"estado": "escribir", "proyecto": ses["proyecto"]})
@@ -464,7 +565,7 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
 # ---------------------------------------------------------------------------
 
 def vista_proyecto(p: dict, u: dict) -> dict:
-    from motor import resumen_tablero
+    from motor import edificio, resumen_tablero
 
     m = almacen.miembro(p, u["id"])
     rol = m["rol"]
@@ -478,7 +579,7 @@ def vista_proyecto(p: dict, u: dict) -> dict:
         "frentes": [{"id": f["id"], "nombre": f["nombre"], "capataz": f["capataz"], "dotacion": f["dotacion"],
                      "tareas": f["tareas"] if rol != "obrero" else [], "registro_hoy": f["id"] in hoy}
                     for f in p["frentes"]],
-        "tablero": resumen_tablero(p),
+        "tablero": resumen_tablero(p), "edificio": {**edificio(p), "riesgos": prevencion.riesgos_gantt(p)},
         "imprevistos": [{**i, "frente_nombre": nombre_frente(p, i["frente"]), "hasta_fecha": fecha(p, i["dia"] + i["dias"])}
                         for i in p.get("imprevistos", []) if i["dia"] + i["dias"] >= p["dia_actual"]],
         "tipos_imprevisto": {k: v[0] for k, v in agente.TIPOS_IMPREVISTO.items()},
@@ -486,6 +587,7 @@ def vista_proyecto(p: dict, u: dict) -> dict:
     }
     if rol in ("jefe", "capataz"):
         vista["alertas"] = alertas_para(p, u)
+        vista["vigilancia"] = prevencion.estado_vigilancia(p)
         vista["resumen"] = resumen_semana(p)
         vista["mensajes"] = [x for x in p.get("mensajes", []) if rol == "jefe" or x["frente"] == m["frente"]][-30:]
     if rol == "jefe":

@@ -16,6 +16,8 @@ que terminó en el día. Con eso el motor:
 
 from __future__ import annotations
 
+import re
+
 import copy
 from typing import Any
 
@@ -502,3 +504,70 @@ def cronograma(p: dict) -> dict:
                            "motivo": im.get("tipo", "")}
         salida[fid] = {str(d): v for d, v in sorted(dias.items())}
     return {"dias": salida, "fin_obra": proy["fin_obra"], "fin_base": fin_base(p)}
+
+
+# ---------------------------------------------------------------------------
+# Vista de edificio (Big Room): la obra como un edificio que crece piso a piso
+# ---------------------------------------------------------------------------
+
+def edificio(p: dict) -> dict:
+    """
+    Datos para la carta Gantt tipo edificio. Filas = sectores (pisos), carriles = frentes,
+    columnas = días de obra. Cada pieza es un frente en un sector: real (lo que ya pasó) o
+    proyectada, con su avance, y el programa base como sombra para comparar.
+    Pausas = el frente espera al anterior; detenciones = imprevisto.
+    """
+    est = estado_actual(p)
+    proy = proyectar(p, est)
+    fin_b = p["base"]["fin"] if "base" in p else programa_base(p)["fin"]
+    crono = cronograma(p)["dias"]
+    piezas, pausas = [], []
+    for f in p["frentes"]:
+        fid, dur = f["id"], f["dias_plan_por_sector"]
+        for s in p["sectores"]:
+            ini = est["inicio"][fid].get(s) or proy["inicio"][fid].get(s)
+            fin = est["fin"][fid].get(s) or proy["fin"][fid].get(s)
+            if ini is None or fin is None:
+                continue
+            fb = fin_b[fid].get(s)
+            av = est["avance"][fid][s]
+            piezas.append({"frente": fid, "sector": s, "ini": ini, "fin": fin,
+                           "ini_base": int(round(fb - dur + 1)) if fb else None, "fin_base": fb,
+                           "avance": round(av, 3),
+                           "estado": "hecha" if est["fin"][fid].get(s) else "en_curso" if est["inicio"][fid].get(s) else "pendiente"})
+        dias = crono[fid]
+        grupo = None
+        for d in sorted(int(x) for x in dias):
+            c = dias[str(d)]
+            clave = (c["tipo"], c["sector"]) if c["tipo"] in ("espera", "detenido") and c["sector"] else None
+            if grupo and clave == grupo["clave"] and d == grupo["hasta"] + 1:
+                grupo["hasta"] = d
+                continue
+            if grupo:
+                pausas.append(grupo)
+            grupo = {"clave": clave, "frente": fid, "tipo": c["tipo"], "sector": c["sector"], "desde": d, "hasta": d,
+                     "motivo": c.get("motivo", "")} if clave else None
+        if grupo:
+            pausas.append(grupo)
+    for x in pausas:
+        x.pop("clave", None)
+    cods: dict[str, str] = {}
+    usados: set[str] = set()
+    for f in p["frentes"]:
+        letras = lambda t: "".join(ch for ch in t.upper() if ch.isalpha())  # noqa: E731
+        pal = [w for w in re.split(r"\W+", f["nombre"]) if len(w) > 2 and w.lower() not in ("con", "del", "los", "las", "por", "tipo")]
+        cand = [letras(f["nombre"])[:2], "".join(letras(w)[:1] for w in pal[:2]), "".join(letras(w)[:1] for w in pal[:3]),
+                letras(f["nombre"])[:3], letras(f["nombre"])[:4]]
+        cod = next((c for c in cand if len(c) >= 2 and c not in usados), None)
+        n = 1
+        while cod is None:
+            c = (cand[0] + str(n)); n += 1
+            cod = c if c not in usados else None
+        usados.add(cod)
+        cods[f["id"]] = cod
+    return {"sectores": list(p["sectores"]),
+            "frentes": [{"id": f["id"], "nombre": f["nombre"], "capataz": f["capataz"], "codigo": cods[f["id"]]}
+                        for f in p["frentes"]],
+            "piezas": piezas, "pausas": pausas, "hoy": p["dia_actual"], "fin_obra": proy["fin_obra"],
+            "fin_base": fin_base(p), "fecha_inicio": p.get("fecha_inicio", "2027-03-01"),
+            "holgura": p.get("holgura_dias", 1)}

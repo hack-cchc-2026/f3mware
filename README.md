@@ -30,6 +30,31 @@ Abre http://localhost:8000. La primera vez se crean dos proyectos de demostraci�
 
 Hay más capataces: luis@, jorge@ y ana@faenapp.cl. También otra obrera: marta@faenapp.cl.
 
+## Novedades: vista de edificio y alertas preventivas de Chuzo
+
+**Big Room · vista de edificio.** En el proyecto, la pestaña **🏢 Edificio** dibuja la obra como un edificio que crece piso a piso:
+cada fila es un piso, cada carril un frente y cada pieza «frente en sector» ocupa los días en que se trabaja (con su avance).
+Muestra el programa base como sombra punteada, las pausas (espera al frente anterior) rayadas con una **P**, los imprevistos en rojo
+y, con «Dependencias», la flecha de cada frente al siguiente. Se arrastra con el mouse y se acerca con ＋ － o Ctrl/⌘ + rueda.
+Los datos salen de `motor.edificio()`, así que se actualiza solo con el avance que cierran los capataces. Código: `static/edificio.js`.
+
+**Chuzo previene en 3 ejes** (`prevencion.py`). Solo propone: el Jefe de Proyecto aprueba.
+
+| Eje | Qué vigila | Cómo |
+|---|---|---|
+| 🌧️ Clima | lluvia, viento, helada y calor sobre los días en que cada frente trabaja | Open-Meteo (gratis, sin clave), pronóstico renovado **cada semana**; el motor calcula cuánto movería la entrega |
+| 📦 Materiales y subcontratos | entregas que llegan después de cuando el frente las necesita, entregas sin confirmar y revisiones de subcontrato vencidas | `p["suministros"]` en el JSON del proyecto, o `POST /api/proyectos/{pid}/suministros` |
+| 🎤 Voz a texto | audios de WhatsApp o del micrófono de la página | Whisper local (`audio.py`); el texto se clasifica en clima / materiales / otro, con días y piso, y llega al capataz ya sugerido |
+
+Chuzo revisa cada 6 horas (`FAENAPP_VIGILANCIA_MIN`) y también al cerrar el día; avisa **una sola vez** por alerta, por WhatsApp, al Jefe
+de Proyecto y al capataz del frente. En la página aparecen en el chat de Chuzo con sus consecuencias; ahí el jefe puede «Registrar como
+imprevisto» (se recalcula y pasa por las alternativas de siempre), marcar «Enterado» o «Recordármelo después».
+
+- Ciudad del clima: `FAENAPP_CIUDAD` en `.env` (el proyecto de demostración usa un pronóstico de ejemplo porque sus fechas son de 2027).
+- Voz: `pip install -r requirements.txt` instala `faster-whisper`; la primera vez baja el modelo (unos 460 MB para `small`) y después funciona sin internet.
+  Audios de WhatsApp real (OGG) necesitan `pip install -U av`. El micrófono de la página necesita `localhost` o https.
+- Pruebas: `python prueba_prevencion.py`.
+
 ## Qué está simulado (y cómo hacerlo real)
 
 - **WhatsApp:** la página trae un teléfono simulado donde cada usuario conversa con Chuzo desde su número. El webhook real ya existe: `POST /api/whatsapp/webhook`, en formato Twilio. Para usar WhatsApp real:
@@ -37,6 +62,6 @@ Hay más capataces: luis@, jorge@ y ana@faenapp.cl. También otra obrera: marta@
   2. Pon `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_WHATSAPP_FROM` en `.env`.
   3. Publica tu servidor (por ejemplo `ngrok http 8000`) y en Twilio configura "When a message comes in" → `https://<tu-url>/api/whatsapp/webhook`.
   4. Cada persona debe unirse al sandbox desde su teléfono. Los teléfonos de los usuarios deben coincidir con los de su cuenta.
-- **Audios:** en el simulador, 🎤 envía el texto como si fuera un audio ya transcrito. Con WhatsApp real, transcribir audios requiere un servicio extra (por ejemplo, Whisper local). Mientras tanto, Chuzo pide escribir el mensaje.
+- **Audios:** en el simulador, 🎤 envía el texto como si fuera un audio ya transcrito, y 🎙️ graba un audio real que se transcribe con Whisper local. Con WhatsApp real, el webhook baja el audio de Twilio y lo transcribe igual.
 - **Correos** (invitaciones y reportes): quedan registrados en `datos/correos.json` y la invitación muestra el enlace en pantalla. Enviarlos de verdad requiere un servidor SMTP.
 - **Fotos de evidencia:** quedan para la siguiente versión.

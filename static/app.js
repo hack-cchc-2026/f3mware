@@ -88,13 +88,12 @@ function vistaHero() {
   $("#app").innerHTML = `<section class="hero">${CIUDAD}
     <div class="contenido">
       <h1>Faen<span>App</span></h1>
-      <blockquote>“Que ningún frente de trabajo tenga que esperar a otro.”</blockquote>
       <div class="acciones">
         ${TOKEN ? `<a class="btn primario" href="#/perfil">Ir a mis proyectos</a>` : `<a class="btn primario" href="#/login">Iniciar sesión</a>`}
       </div>
-      <div class="rasgos"><span>Jefe de Proyecto</span><span>Capataz</span><span>Obrero</span><span>Chuzo por WhatsApp</span></div>
+      <div class="rasgos"><span>Jefe de Proyecto</span><span>Capataz</span><span>Obrero</span></div>
     </div>
-    <div class="mascota"><div class="dice">¡Hola! Soy <b>Chuzo</b>. Aviso antes de que un frente quede parado.</div>
+    <div class="mascota">
       <img src="/static/chuzo.jpg" alt="Chuzo, el agente de FaenApp"></div>
   </section>`;
 }
@@ -169,6 +168,43 @@ async function vistaRegistro(token) {
 }
 
 // ---------------------------------------------------------------- perfil
+// ---------------------------------------------------------------- Nuevo proyecto desde una carta Gantt (Excel)
+function formularioImportar() {
+  const hoy = new Date().toISOString().slice(0, 10);
+  return `<div class="tarjeta" id="imp"><h2>➕ Nuevo proyecto desde una carta Gantt</h2>
+    <p class="suave">Sube tu carta Gantt en el formato estándar de Microsoft Project (Id, EDT, Nombre de tarea, Duración, Comienzo, Fin, Predecesoras), en Excel o PDF. Chuzo arma el edificio, la ruta de frentes y la vigilancia.
+      <a href="#" id="imp-plantilla">Descargar plantilla estándar (Excel)</a></p>
+    <label class="campo">Nombre del proyecto</label><input id="imp-nombre" placeholder="Ej.: Edificio Central" maxlength="80">
+    <label class="campo">Fecha de inicio de la obra</label><input id="imp-inicio" type="date" value="${hoy}">
+    <label class="campo">Carta Gantt (.xlsx o .pdf)</label><input id="imp-archivo" type="file" accept=".xlsx,.pdf">
+    <label class="campo" style="font-weight:400"><input type="checkbox" id="imp-sim" style="width:auto"> Solo para pruebas: simular avance hasta el día
+      <input id="imp-dia" type="number" min="2" max="150" value="20" style="width:90px;display:inline-block;padding:6px"></label>
+    <button class="btn primario ancho" id="imp-enviar" style="margin-top:12px">Crear proyecto</button>
+    <div id="imp-aviso"></div></div>`;
+}
+function conectarImportar() {
+  $("#imp-plantilla").onclick = async ev => {
+    ev.preventDefault();
+    const r = await fetch("/api/plantilla-gantt"), a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob()); a.download = "plantilla_carta_gantt.xlsx"; a.click();
+  };
+  $("#imp-enviar").onclick = async () => {
+    const f = $("#imp-archivo").files[0], nombre = $("#imp-nombre").value.trim(), box = $("#imp-aviso");
+    if (!nombre || !f) { box.innerHTML = `<div class="aviso amarillo">Escribe un nombre y elige el Excel.</div>`; return; }
+    const dia = $("#imp-sim").checked ? parseInt($("#imp-dia").value, 10) || 1 : 1;
+    $("#imp-enviar").disabled = true; box.innerHTML = `<p class="suave">Creando proyecto…</p>`;
+    try {
+      const r = await fetch(`/api/proyectos/importar?nombre=${encodeURIComponent(nombre)}&inicio=${$("#imp-inicio").value}&dia=${dia}`,
+        { method: "POST", headers: { Authorization: "Bearer " + TOKEN }, body: await f.arrayBuffer() });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || "No se pudo crear el proyecto");
+      if (d.avisos.length) { box.innerHTML = d.avisos.map(a => `<div class="aviso amarillo">⚠ ${esc(a)}</div>`).join("") + `<a class="btn oscuro" href="#/p/${esc(d.id)}">Abrir el proyecto</a>`; }
+      else location.hash = "#/p/" + d.id;
+    } catch (e) { box.innerHTML = `<div class="aviso rojo">${esc(e.message)}</div>`; }
+    $("#imp-enviar").disabled = false;
+  };
+}
+
 function vistaPerfil() {
   const u = YO.usuario;
   const filas = YO.proyectos.map(p => {
@@ -192,11 +228,13 @@ function vistaPerfil() {
         <p class="chico">El color depende de la carta Gantt y del avance: verde en plazo, amarillo hasta 7 días de atraso proyectado, rojo con más. La rayita negra marca el avance que pedía el programa.</p>`
         : `<p class="suave">Aún no estás asignado a un proyecto.</p>`}
     </div>
+    ${u.rol === "jefe" ? formularioImportar() : ""}
     <div class="tarjeta"><h2>WhatsApp de Chuzo</h2>
       <p class="suave">${u.rol === "obrero" ? "Escríbele a Chuzo para enviar una alerta a tu capataz." : "Chuzo te avisa por WhatsApp cuando hay alertas por revisar."}</p>
       <a class="btn oscuro" href="#/whatsapp">💬 Abrir WhatsApp de Chuzo (simulado)</a></div>
   </main>`;
   conectarBarra();
+  if (u.rol === "jefe") conectarImportar();
   document.querySelectorAll("tr[data-p]").forEach(tr => tr.onclick = () => location.hash = "#/p/" + tr.dataset.p);
   // Chuzo en el perfil: burbuja si algún proyecto tiene alertas
   if (u.rol === "obrero") return ocultarChuzo();
@@ -258,11 +296,13 @@ function pintarProyecto() {
     ${esJefe ? `<div class="acciones-proyecto">
       <button class="btn primario" id="btn-revisar">🔎 Revisar estado del proyecto</button>
       <a class="btn oscuro" href="#/p/${esc(P.id)}/reporte">📄 Generar reporte de Chuzo</a>
-      <a class="btn claro" href="#/whatsapp">💬 WhatsApp</a></div>` : ""}
-    ${!esJefe ? `<div class="acciones-proyecto"><a class="btn claro" href="#/whatsapp">💬 WhatsApp de Chuzo</a></div>` : ""}
+      <a class="btn claro" href="#/whatsapp">💬 WhatsApp</a>
+      <button class="btn claro" id="btn-clima" title="Clima de la planificación y estado de las alertas por WhatsApp">🌦️ Clima y avisos</button></div>` : ""}
+    ${!esJefe ? `<div class="acciones-proyecto"><a class="btn claro" href="#/whatsapp">💬 WhatsApp de Chuzo</a>${P.rol === "capataz" ? `<button class="btn claro" id="btn-clima" title="Clima de la planificación y estado de las alertas por WhatsApp">🌦️ Clima y avisos</button>` : ""}</div>` : ""}
+    ${P.rol !== "obrero" ? vigilanciaHTML() : ""}
     <div class="columnas">
       <div>
-        <div class="tarjeta">${gantt()}</div>
+        <div class="tarjeta">${tarjetaGantt()}</div>
         ${P.imprevistos.length ? `<div class="tarjeta"><h2>Imprevistos vigentes</h2>${P.imprevistos.map(i => `<div class="aviso amarillo">⚠ <b>${esc(i.frente_nombre)}</b>: ${esc(P.tipos_imprevisto[i.tipo] || i.tipo)}, detenido hasta el ${esc(i.hasta_fecha)}${i.texto ? ` — «${esc(i.texto)}»` : ""}${i.verificado_por ? ` <span class="chico">(verificado por ${esc(i.verificado_por)})</span>` : ""}</div>`).join("")}</div>` : ""}
       </div>
       <div class="lateral ${esCap ? "primero" : ""}">
@@ -290,9 +330,10 @@ function gantt() {
     for (const f of frentes) {
       const c = P.cronograma.dias[f.id][String(d)];
       if (!c) { filas += `<td></td>`; continue; }
-      const etiqueta = { real: c.sector, proy: c.sector, espera: "Espera " + c.sector.replace("Piso ", "P").replace("Casa ", "C"),
+      const corto = s => s.replace(/^(piso|tramo|casa|nivel|torre|planta|sector|etapa)\s*(\d+)$/i, (_, w, k) => w[0].toUpperCase() + k);
+      const etiqueta = { real: corto(c.sector), proy: corto(c.sector), espera: "Espera " + corto(c.sector),
         detenido: "Detenido", parado: "Parado" }[c.tipo];
-      filas += `<td class="${c.tipo}" title="${esc(f.nombre)} · ${esc(c.sector)} · ${c.tipo}">${esc(etiqueta)}${c.hito ? `<span class="hito">◆ fin</span>` : ""}</td>`;
+      filas += `<td class="${c.tipo}" title="${esc(f.nombre)} · ${esc(c.sector)} · ${c.tipo}${c.hito ? " · sector terminado" : ""}">${esc(etiqueta)}${c.hito ? `<span class="hito" title="Sector terminado">◆</span>` : ""}</td>`;
     }
     filas += "</tr>";
   }
@@ -301,15 +342,25 @@ function gantt() {
       <div class="titulo">Semana ${n}<small>${fechaDia(d0)} al ${fechaDia(d0 + 6)}${n === P.semana_actual ? " · semana actual" : ""}</small></div>
       <button id="sem-sig" ${n >= maxSemana ? "disabled" : ""} aria-label="Semana siguiente">›</button>
     </div>
-    <div class="gantt-wrap"><table class="gantt">
-      <tr><th class="dia"></th>${frentes.map(f => `<th><b>${esc(f.nombre)}</b><span class="cap">${esc(f.capataz)}</span></th>`).join("")}</tr>
+    <div class="gantt-wrap"><table class="gantt" style="min-width:${70 + frentes.length * 96}px">
+      <tr><th class="dia"></th>${frentes.map(f => `<th title="${esc(f.nombre)}${f.capataz && f.capataz !== "Sin capataz" ? " · " + esc(f.capataz) : ""}"><b>${esc(f.nombre)}</b>${f.capataz && f.capataz !== "Sin capataz" ? `<span class="cap">${esc(f.capataz)}</span>` : ""}</th>`).join("")}</tr>
       ${filas}
     </table></div>
     <div class="leyenda"><span style="--c:var(--verde-c)">Realizado</span><span style="--c:var(--azul-c)">Programado</span>
       <span style="--c:var(--rojo-c)">Espera prevista</span><span style="--c:var(--amarillo-c)">Detenido por imprevisto</span>
-      <span style="--c:var(--gris-c)">Parado</span><span style="--c:var(--amarillo)">◆ Hito: sector terminado</span></div>`;
+      <span style="--c:var(--gris-c)">Parado</span><span style="--c:var(--amarillo)">◆ Sector terminado</span></div>`;
+}
+// Pestañas del tablero: vista de edificio (Big Room) y Gantt semanal
+let vistaGantt = localStorage.getItem("faenapp_vista") || "edificio";
+function tarjetaGantt() {
+  if (vistaGantt === "edificio" && !P.edificio) vistaGantt = "semana";
+  return `<div class="pestanas"><button data-vista="edificio" class="${vistaGantt === "edificio" ? "act" : ""}">🏢 Edificio</button>
+    <button data-vista="semana" class="${vistaGantt === "semana" ? "act" : ""}">📅 Semana</button></div>`
+    + (vistaGantt === "edificio" ? edificioHTML() : gantt());
 }
 function conectarGantt() {
+  document.querySelectorAll(".pestanas button").forEach(b => b.onclick = () => { vistaGantt = b.dataset.vista; localStorage.setItem("faenapp_vista", vistaGantt); pintarProyecto(); });
+  if (vistaGantt === "edificio") conectarEdificio();
   const a = $("#sem-ant"), s = $("#sem-sig");
   if (a) a.onclick = () => { semanaVista.n--; pintarProyecto(); };
   if (s) s.onclick = () => { semanaVista.n++; pintarProyecto(); };
@@ -383,9 +434,29 @@ function panelJefe() {
       <button class="btn claro ancho" id="btn-agente">${P.agente_activo ? "Pausar a Chuzo" : "Activar a Chuzo"}</button>
       ${YO.demo ? `<h3>Demo</h3><button class="btn claro ancho" id="btn-dia">Pasar al día siguiente ›</button>
       <button class="btn claro ancho" id="btn-reset" style="margin-top:8px">Reiniciar demo</button>` : ""}
+      <h3>Zona delicada</h3>
+      <button class="btn peligro ancho" id="btn-eliminar">🗑️ Eliminar proyecto</button>
     </div>`;
 }
 function conectarJefe() {
+  $("#btn-eliminar").onclick = () => {
+    document.querySelector(".velo")?.remove();
+    const velo = document.createElement("div"); velo.className = "velo";
+    velo.innerHTML = `<div class="ventana"><h2>🗑️ Eliminar «${esc(P.nombre)}»</h2>
+      <p>El proyecto desaparece para todo el equipo (jefe, capataces y obreros). Queda una copia en la carpeta <code>datos/papelera</code> por si hay que recuperarlo.</p>
+      <label class="campo">Escribe el nombre del proyecto para confirmar</label><input id="del-nombre" autocomplete="off" placeholder="${esc(P.nombre)}">
+      <div class="acciones-proyecto" style="margin-top:14px"><button class="btn peligro" id="del-ok" disabled>Eliminar</button><button class="btn claro" id="del-no">Cancelar</button></div>
+      <div id="del-aviso"></div></div>`;
+    document.body.appendChild(velo);
+    velo.onclick = ev => { if (ev.target === velo) velo.remove(); };
+    $("#del-no").onclick = () => velo.remove();
+    $("#del-nombre").oninput = ev => { $("#del-ok").disabled = ev.target.value.trim().toLowerCase() !== P.nombre.trim().toLowerCase(); };
+    $("#del-ok").onclick = async () => {
+      $("#del-ok").disabled = true;
+      try { await api("DELETE", `/api/proyectos/${P.id}`); velo.remove(); toast("Proyecto eliminado"); location.hash = "#/perfil"; }
+      catch (e) { $("#del-aviso").innerHTML = `<div class="aviso rojo">${esc(e.message)}</div>`; $("#del-ok").disabled = false; }
+    };
+  };
   $("#btn-revisar").onclick = async () => {
     try {
       const r = await api("POST", `/api/proyectos/${P.id}/revisar`); P = r; pintarProyecto(); actualizarContador(P.alertas.length);
@@ -477,7 +548,7 @@ function listarAlertas() {
     CHAT.paso = null; return;
   }
   const titulo = P.rol === "jefe" ? "Tienes estas alertas levantadas por los capataces:" : "Tienes mensajes de los trabajadores por revisar:";
-  decir(titulo + "\n" + al.map((a, i) => `${i + 1}. ${a.titulo}`).join("\n") + (al.length > 1 ? "\nEscribe el número de la alerta a revisar." : ""));
+  decir(titulo + "\n" + al.map((a, i) => `${i + 1}. ${a.tipo === "prevencion" ? (EJE[a.eje]?.[0] || "⚠️") + " " : ""}${a.titulo}`).join("\n") + (al.length > 1 ? "\nEscribe el número de la alerta a revisar." : ""));
   CHAT.paso = { tipo: "elegir_alerta" };
   opciones(al.map((a, i) => ({ texto: String(i + 1), eco: String(i + 1), fn: () => verAlerta(i) })), true);
 }
@@ -486,6 +557,7 @@ function verAlerta(i) {
   const a = P.alertas[i];
   if (!a) return decir("No encuentro esa alerta. Escribe un número de la lista.");
   if (a.tipo === "propuesta") return verPropuesta(a);
+  if (a.tipo === "prevencion") return verPrevencion(a);
   return verMensaje(a);
 }
 
@@ -540,8 +612,11 @@ async function ejecutar(pr, alt, comentario) {
 // --- Capataz: mensaje de obrero → aceptar (tipo, días) o rechazar (motivo)
 function verMensaje(a) {
   decir(`${a.titulo} · ${a.fecha}${a.audio ? " · audio transcrito 🎤" : ""}`, `<span class="cita">${esc(a.motivo)}</span>`);
+  const sug = a.eje && a.eje !== "otro" && a.tipo_sugerido ? a : null;
+  if (sug) decir(`Chuzo entendió: ${P.tipos_imprevisto[a.tipo_sugerido] || a.tipo_sugerido}${a.sector ? " en " + a.sector : ""}${a.dias_sugeridos ? ", unos " + a.dias_sugeridos + " día(s)" : ""}. Puedes aceptarlo así o ajustarlo.`);
   decir("¿Es correcto? Si lo aceptas, se lo envío al jefe de proyecto para cambiar la planificación.");
   opciones([
+    ...(sug ? [{ texto: `⚡ Aceptar como «${P.tipos_imprevisto[a.tipo_sugerido] || a.tipo_sugerido}»${a.dias_sugeridos ? ", " + a.dias_sugeridos + " día(s)" : ""}`, fn: () => pedirComentario(a, a.tipo_sugerido, a.dias_sugeridos || 1) }] : []),
     { texto: "✅ Aceptar y alertar al jefe", fn: () => elegirTipo(a) },
     { texto: "❌ Rechazar", fn: () => { decir("Escribe el motivo del rechazo (se lo aviso al trabajador)."); CHAT.paso = { tipo: "rechazo", a }; $("#chat-input").focus(); } },
   ]);
@@ -649,15 +724,15 @@ async function vistaWhatsApp() {
   $("#app").innerHTML = barra() + `<main>
     <div class="migas"><a href="#/perfil">← Tus proyectos</a></div>
     <div class="telefono">
-      <header><img src="/static/chuzo.jpg" alt=""><div><b>Chuzo · FaenApp</b><small>WhatsApp de ${esc(u.nombre)} (${esc(u.telefono)})</small></div></header>
+      <header><a class="atras" href="#/perfil" aria-label="Volver">←</a><img src="/static/chuzo.jpg" alt=""><div><b>Chuzo · FaenApp</b><small>WhatsApp de ${esc(u.nombre)} (${esc(u.telefono)})</small></div></header>
       <div class="wa-cuerpo" id="wa-cuerpo"></div>
       <form class="wa-entrada" id="wa-form">
-        <button type="button" class="audio" id="wa-audio" title="Simular un audio (se envía como transcripción)">🎤</button>
+        <button type="button" class="audio mic" id="wa-mic" title="Grabar un audio real (se transcribe con Whisper local)">🎙️</button>
         <input id="wa-input" autocomplete="off" placeholder="${u.rol === "obrero" ? "Escribe «hola» para empezar" : "Mensaje"}">
         <button aria-label="Enviar">➤</button>
       </form>
     </div>
-    <p class="nota-sim" id="wa-nota">Simulado: así se verá en WhatsApp. ${u.rol === "obrero" ? "Con 🎤 activado, lo que escribas se envía como un audio ya transcrito." : "Aquí llegan las alertas que Chuzo te envía."}</p>
+    <p class="nota-sim" id="wa-nota">Simulado: así se verá en WhatsApp. ${u.rol === "obrero" ? "Toca 🎙️ para mandar un audio." : "Aquí llegan las alertas que Chuzo te envía."}</p>
   </main>`;
   conectarBarra();
   const pintar = msgs => {
@@ -668,15 +743,20 @@ async function vistaWhatsApp() {
   const cargar = async () => { try { const r = await api("GET", "/api/whatsapp/conversacion"); pintar(r.mensajes); if (r.twilio) $("#wa-nota").textContent = "Conectado a WhatsApp real (Twilio)."; } catch (e) {} };
   await cargar();
   sondeo = setInterval(() => { if (!document.hidden) cargar(); }, 4000);
-  $("#wa-audio").onclick = () => { audioActivo = !audioActivo; $("#wa-audio").classList.toggle("activo", audioActivo); };
+  conectarMic($("#wa-mic"), "/api/whatsapp/simular-audio", r => pintar(r.mensajes));
   $("#wa-form").onsubmit = async ev => {
     ev.preventDefault();
     const t = $("#wa-input").value.trim(); if (!t) return;
     $("#wa-input").value = "";
     try { const r = await api("POST", "/api/whatsapp/simular", { texto: t, audio: audioActivo }); pintar(r.mensajes); }
     catch (e) { toast(e.message); }
-    if (audioActivo) { audioActivo = false; $("#wa-audio").classList.remove("activo"); }
   };
 }
+
+// 🎤 del chat de Chuzo: graba, transcribe y deja el texto listo para enviar (el usuario puede corregirlo)
+conectarMic($("#chat-mic"), "/api/transcribir", r => {
+  const inp = $("#chat-input"); inp.value = r.texto; inp.focus();
+  if (r.clasificacion?.eje && r.clasificacion.eje !== "otro") sistema(`Entendí un tema de ${r.clasificacion.eje === "clima" ? "clima" : "materiales o subcontratos"}. Revisa el texto y envíalo.`);
+});
 
 router();
