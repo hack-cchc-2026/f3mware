@@ -58,6 +58,18 @@ def ids_proyectos() -> list[str]:
     return sorted(f.stem for f in PROYECTOS.glob("*.json"))
 
 
+def eliminar(pid: str) -> Path:
+    """Saca el proyecto de la lista. No lo borra del disco: lo guarda en datos/papelera/ por si hay que recuperarlo."""
+    ruta = _ruta(pid)
+    if not ruta.exists():
+        raise FileNotFoundError(pid)
+    destino = CARPETA / "papelera"
+    destino.mkdir(parents=True, exist_ok=True)
+    final = destino / f"{pid}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    ruta.replace(final)
+    return final
+
+
 def cargar(pid: str) -> dict:
     ruta = _ruta(pid)
     if not ruta.exists():
@@ -401,3 +413,9 @@ def iniciar() -> None:
     """Crea la demo la primera vez que se levanta el servidor."""
     if not (CARPETA / "usuarios.json").exists() or os.getenv("FAENAPP_REINICIAR_DEMO") == "1":
         crear_demo()
+    import prevencion  # evitar import circular
+    with BLOQUEO:
+        for pid in ids_proyectos():  # proyectos creados antes de la prevención reciben sus campos nuevos
+            p = cargar(pid)
+            if prevencion.migrar(p):
+                guardar(p)
