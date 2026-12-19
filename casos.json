@@ -1,0 +1,38 @@
+[
+  {
+    "id": "V07",
+    "titulo": "Quiebra de Claro, Vicuña y Valenzuela (30 obras)",
+    "tipologia": "Varias (hospital, puente, viviendas)",
+    "resultado": "Negativo",
+    "retraso": "30 obras paralizadas",
+    "causas": "Alza de materiales, falta de mano de obra, inflación, quiebres logísticos",
+    "leccion": "Contratos sin reajuste adecuado transfieren riesgo inflacionario al contratista; modelar polinomio de reajuste.",
+    "fuente": "CNN Chile 2022",
+    "verificado": false,
+    "etiquetas": ["proveedor", "materiales", "mano_de_obra", "logistica"]
+  },
+  {
+    "id": "H14",
+    "titulo": "Hospital de Quellón",
+    "tipologia": "Edificio (hospital)",
+    "resultado": "Mixto",
+    "retraso": "Años entre fin de obra y operación",
+    "causas": "Equipamiento pendiente, accesos viales sin construir y un error de diseño",
+    "leccion": "La obra puede ir en plazo y el proyecto fallar igual: equipamiento y accesos deben estar en el Gantt.",
+    "fuente": "La Tercera",
+    "verificado": false,
+    "etiquetas": ["coordinacion", "equipamiento", "diseno"]
+  },
+  {
+    "id": "H06",
+    "titulo": "Hospital de Alto Hospicio (235 camas, 48.000 m²)",
+    "tipologia": "Edificio (hospital)",
+    "resultado": "Mixto",
+    "retraso": "~2 a 4 años",
+    "causas": "Partió adelantado y luego se estancó: equipamiento y personal (720 de 1.400 contratados a 2023)",
+    "leccion": "Separar término de obra y puesta en marcha: cada una tiene su ruta crítica. El sobrecosto es estimado vs contrato.",
+    "fuente": "Minsal",
+    "verificado": false,
+    "etiquetas": ["coordinacion", "mano_de_obra", "equipamiento"]
+  }
+]
