@@ -21,7 +21,7 @@ CARPETA = Path(__file__).parent / "datos"
 PROYECTOS = CARPETA / "proyectos"
 BLOQUEO = threading.RLock()
 
-ROLES = {"jefe": "Jefe de Proyecto", "capataz": "Capataz", "obrero": "Obrero"}
+ROLES = {"jefe": "Administrador de Obra", "capataz": "Jefe de Terreno", "obrero": "Obrero"}
 CLAVE_DEMO = "faenapp2027"
 
 
@@ -284,7 +284,7 @@ def _proyecto(pid, nombre, sectores, frentes, fecha_inicio, dia_inicial, gg, mul
     for _ in range(dia_inicial - 1):
         p["dia_actual"] += 1
         simular_dia(p, solo_faltantes=False)
-    p["dia_actual"] += 1  # el día de hoy queda abierto para que los capataces lo cierren
+    p["dia_actual"] += 1  # el día de hoy queda abierto para que los jefes de terreno lo cierren
     bitacora(p, "Sistema", f"Historial simulado hasta ayer. Hoy es el día {p['dia_actual']} de obra.")
     return p
 

@@ -8,6 +8,7 @@ Abre:     http://localhost:8000
 from __future__ import annotations
 
 import base64
+import io
 import os
 import threading
 import time
@@ -34,6 +35,7 @@ import agente
 import almacen
 import audio
 import chuzo
+import abastecimiento
 import importar_gantt
 import prevencion
 from motor import estado_actual, estado_proyecto, fecha
@@ -141,7 +143,7 @@ def cuentas_demo():
 def reiniciar_demo(request: Request):
     u = actual(request)
     if not DEMO or u["rol"] != "jefe":
-        raise HTTPException(403, "Solo el jefe de proyecto puede reiniciar la demo")
+        raise HTTPException(403, "Solo el administrador de obra puede reiniciar la demo")
     almacen.crear_demo()
     with almacen.BLOQUEO:
         token = almacen.crear_sesion("u-jefe")
@@ -178,7 +180,7 @@ def invitar(pid: str, d: Invitacion, request: Request):
     with almacen.BLOQUEO:
         u, p, _ = proyecto_de(request, pid, ("jefe",))
         if d.rol not in ("capataz", "obrero"):
-            raise HTTPException(400, "Solo se invita a capataces y obreros")
+            raise HTTPException(400, "Solo se invita a jefes de terreno y obreros")
         if not d.nombre.strip() or "@" not in d.email:
             raise HTTPException(400, "Indica nombre y un correo válido")
         if d.frente and d.frente not in {f["id"] for f in p["frentes"]}:
@@ -299,7 +301,7 @@ def cerrar_dia(pid: str, d: CierreDia, request: Request):
 
 @app.delete("/api/proyectos/{pid}")
 def eliminar_proyecto(pid: str, request: Request):
-    """Solo el Jefe de Proyecto de ese proyecto. Queda una copia en datos/papelera/."""
+    """Solo el Administrador de Obra de ese proyecto. Queda una copia en datos/papelera/."""
     u, p, m = proyecto_de(request, pid, ("jefe",))
     with almacen.BLOQUEO:
         almacen.eliminar(pid)
@@ -450,6 +452,69 @@ def siguiente_dia(pid: str, request: Request):
 MAX_EXCEL = 5 * 1024 * 1024
 
 
+def _resumen_abastecimiento(p: dict) -> dict:
+    return {"materiales": abastecimiento.estado(p), "hay_plan": bool(p.get("abastecimiento")),
+            "frentes": [{"id": f["id"], "nombre": f["nombre"]} for f in p["frentes"]]}
+
+
+@app.get("/api/proyectos/{pid}/abastecimiento")
+def ver_abastecimiento(pid: str, request: Request):
+    _, p, _ = proyecto_de(request, pid, ("jefe", "capataz"))
+    return _resumen_abastecimiento(p)
+
+
+@app.post("/api/proyectos/{pid}/abastecimiento/importar")
+async def importar_abastecimiento(pid: str, request: Request):
+    """Sube el plan de abastecimiento (.xlsx o .pdf, cuerpo crudo). Reemplaza el plan anterior. Solo el Administrador de Obra."""
+    u, p, _ = proyecto_de(request, pid, ("jefe",))
+    datos = await request.body()
+    if not datos or len(datos) > 5_000_000:
+        raise HTTPException(400, "Sube un archivo .xlsx o .pdf de hasta 5 MB")
+    try:
+        avisos = await run_in_threadpool(abastecimiento.importar, p, io.BytesIO(datos))
+    except ValueError as e:
+        raise HTTPException(400, f"No pude leer el plan de abastecimiento: {e}")
+    with almacen.BLOQUEO:
+        p2 = almacen.cargar(pid)
+        p2["abastecimiento"] = p["abastecimiento"]
+        almacen.bitacora(p2, u["nombre"], f"Cargó el plan de abastecimiento ({len(p2['abastecimiento'])} materiales).", "info")
+        chuzo.avisar_prevencion(p2)
+        almacen.guardar(p2)
+    return {"avisos": avisos, **_resumen_abastecimiento(p2)}
+
+
+class Stock(BaseModel):
+    stock: float
+
+
+@app.post("/api/proyectos/{pid}/abastecimiento/{aid}/stock")
+def stock_abastecimiento(pid: str, aid: str, d: Stock, request: Request):
+    """Conteo de bodega de hoy. Lo puede hacer el jefe o el jefe de terreno del frente del material."""
+    with almacen.BLOQUEO:
+        u, p, m = proyecto_de(request, pid, ("jefe", "capataz"))
+        it = next((x for x in p.get("abastecimiento", []) if x["id"] == aid), None)
+        if not it:
+            raise HTTPException(404, "Material no encontrado")
+        if m["rol"] == "capataz" and m.get("frente") != it["frente"]:
+            raise HTTPException(403, "Solo puedes actualizar los materiales de tu frente")
+        if d.stock < 0:
+            raise HTTPException(400, "El stock no puede ser negativo")
+        abastecimiento.actualizar_stock(p, aid, d.stock)
+        almacen.bitacora(p, u["nombre"], f"Actualizó el stock de {it['material']}: {d.stock:g} {it['unidad']}.", "info")
+        chuzo.avisar_prevencion(p)
+        almacen.guardar(p)
+        return _resumen_abastecimiento(p)
+
+
+@app.get("/api/plantilla-abastecimiento")
+def plantilla_abastecimiento():
+    import tempfile
+    ruta = Path(tempfile.mkdtemp()) / "plantilla_abastecimiento.xlsx"
+    abastecimiento.plantilla(str(ruta))
+    return FileResponse(ruta, filename="plantilla_abastecimiento.xlsx",
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @app.get("/api/plantilla-gantt")
 def plantilla_gantt():
     """Plantilla de Excel con el formato que entiende el importador."""
@@ -462,11 +527,11 @@ def plantilla_gantt():
 
 @app.post("/api/proyectos/importar")
 async def importar_proyecto(request: Request, nombre: str, inicio: str, dia: int = 1):
-    """El cuerpo es el archivo .xlsx. Crea el proyecto y deja a quien lo sube como su Jefe de Proyecto."""
+    """El cuerpo es el archivo .xlsx. Crea el proyecto y deja a quien lo sube como su Administrador de Obra."""
     import io
     u = actual(request)
     if u["rol"] != "jefe":
-        raise HTTPException(403, "Solo un Jefe de Proyecto puede crear proyectos")
+        raise HTTPException(403, "Solo un Administrador de Obra puede crear proyectos")
     nombre = nombre.strip()[:80]
     if len(nombre) < 3:
         raise HTTPException(400, "Escribe el nombre del proyecto")

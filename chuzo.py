@@ -1,10 +1,10 @@
 """
 Chuzo: el agente de FaenApp.
 
-- En la página: burbuja y chat para Jefe de Proyecto y Capataz (resumen de la semana,
+- En la página: burbuja y chat para Administrador de Obra y Jefe de Terreno (resumen de la semana,
   alertas numeradas, alternativas como botones, confirmación antes de cambiar la Gantt).
 - En WhatsApp: recibe mensajes de los obreros (texto o audio transcrito), les pide
-  confirmar, y avisa al capataz; envía alertas de revisión al Jefe de Proyecto y Capataz.
+  confirmar, y avisa al jefe de terreno; envía alertas de revisión al Administrador de Obra y Jefe de Terreno.
 
 El envío real por WhatsApp usa Twilio si hay credenciales en .env; si no, queda
 registrado como "simulado" y se ve en la pantalla de WhatsApp de la página.
@@ -125,7 +125,7 @@ def _alerta_prevencion(p: dict, a: dict) -> dict:
 
 
 def alertas_prevencion(p: dict, frente: str | None = None) -> list[dict]:
-    """Alertas preventivas (clima, materiales y subcontratos) aún sin revisar. Un capataz ve solo las de su frente."""
+    """Alertas preventivas (clima, materiales y subcontratos) aún sin revisar. Un jefe de terreno ve solo las de su frente."""
     return [_alerta_prevencion(p, a) for a in prevencion.alertas(p) if frente is None or a.get("frente") == frente]
 
 
@@ -187,7 +187,7 @@ def avisar_propuesta(p: dict, prop: dict | None) -> None:
 
 def avisar_prevencion(p: dict, maximo: int = 5) -> int:
     """
-    Chuzo avisa por WhatsApp las alertas preventivas nuevas (una sola vez cada una): al Jefe de Proyecto y al capataz
+    Chuzo avisa por WhatsApp las alertas preventivas nuevas (una sola vez cada una): al Administrador de Obra y al jefe de terreno
     del frente afectado. Devuelve cuántas avisó. Solo avisa: no cambia la programación.
     """
     if not p.get("agente_activo", True):
@@ -225,7 +225,7 @@ def resolver_prevencion(p: dict, u: dict, aid: str, accion: str, comentario: str
         raise ValueError("Esa alerta ya no está vigente")
     m = almacen.miembro(p, u["id"])
     if accion == "registrar" and m["rol"] != "jefe":
-        raise PermissionError("Solo el Jefe de Proyecto puede registrarla como imprevisto")
+        raise PermissionError("Solo el Administrador de Obra puede registrarla como imprevisto")
     estado = {"enterado": "enterado", "posponer": "pospuesta", "confirmado": "resuelta", "registrar": "registrada"}.get(accion)
     if not estado:
         raise ValueError("Acción no válida")
@@ -254,7 +254,7 @@ def resolver_prevencion(p: dict, u: dict, aid: str, accion: str, comentario: str
 
 
 def aprobar(p: dict, prop_id: str, alternativa: str, comentario: str, por: dict) -> dict:
-    """El jefe confirma una alternativa: se aplica en la Gantt y se avisa a los capataces."""
+    """El jefe confirma una alternativa: se aplica en la Gantt y se avisa a los jefes de terreno."""
     accion = "propia" if alternativa == "propia" else "aprobar"
     prop = agente.decidir(p, prop_id, accion, None if accion == "propia" else alternativa, comentario,
                           por["nombre"])
@@ -275,7 +275,7 @@ def aprobar(p: dict, prop_id: str, alternativa: str, comentario: str, por: dict)
 
 def verificar_mensaje(p: dict, mid: str, capataz: dict, aceptar: bool, tipo: str, dias: int,
                       motivo: str) -> dict:
-    """El capataz acepta (pasa a alerta para el jefe) o rechaza (con motivo) un mensaje de obrero."""
+    """El jefe de terreno acepta (pasa a alerta para el jefe) o rechaza (con motivo) un mensaje de obrero."""
     msg = next((x for x in p.get("mensajes", []) if x["id"] == mid), None)
     if not msg:
         raise ValueError("Mensaje no encontrado")
@@ -283,7 +283,7 @@ def verificar_mensaje(p: dict, mid: str, capataz: dict, aceptar: bool, tipo: str
         raise ValueError("Ese mensaje ya fue revisado")
     m = almacen.miembro(p, capataz["id"])
     if not m or m["rol"] != "capataz" or m["frente"] != msg["frente"]:
-        raise PermissionError("Solo el capataz de ese frente puede verificarlo")
+        raise PermissionError("Solo el jefe de terreno de ese frente puede verificarlo")
     obrero = almacen.usuarios().get(msg["de"])
     if not aceptar:
         if not motivo.strip():
@@ -318,7 +318,7 @@ def verificar_mensaje(p: dict, mid: str, capataz: dict, aceptar: bool, tipo: str
             avisar_usuario(j, f"Chuzo · {p['nombre']}: {capataz['nombre']} verificó un imprevisto en "
                               f"{nombre_frente(p, msg['frente'])} ({dias} día(s)). No genera choques entre frentes.")
     if obrero:
-        avisar_usuario(obrero, f"Chuzo: {capataz['nombre']} verificó tu mensaje y lo envió al jefe de proyecto. ¡Gracias!")
+        avisar_usuario(obrero, f"Chuzo: {capataz['nombre']} verificó tu mensaje y lo envió al administrador de obra. ¡Gracias!")
     return {"mensaje": msg, "propuesta": prop}
 
 
@@ -368,7 +368,7 @@ def reporte_texto(r: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Chat libre con Chuzo (Ollama) para Jefe de Proyecto y Capataz
+# Chat libre con Chuzo (Ollama) para Administrador de Obra y Jefe de Terreno
 # ---------------------------------------------------------------------------
 
 INSTRUCCIONES_CHAT = """Eres Chuzo, el agente de coordinación de obra de FaenApp, en Chile.
@@ -475,7 +475,7 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
     u = almacen.usuario_por_telefono(telefono)
     if not u:
         return ["Hola, soy Chuzo de FaenApp 👷. Tu número no está registrado en ningún proyecto. "
-                "Pídele a tu jefe de proyecto que te envíe la invitación."]
+                "Pídele a tu administrador de obra que te envíe la invitación."]
     if u["rol"] != "obrero":
         return [f"Hola {u['nombre'].split()[0]}, tienes alertas por revisar."]
 
@@ -489,7 +489,7 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
         m = almacen.miembro(p, u["id"])
         cap = capataz_de_frente(p, m["frente"]) if m else None
         almacen.wa_guardar_sesion(telefono, {"estado": "preguntar_alerta", "proyecto": p["id"]})
-        return (f"Proyecto {p['nombre']} ✅. ¿Quieres enviar una alerta a tu capataz"
+        return (f"Proyecto {p['nombre']} ✅. ¿Quieres enviar una alerta a tu jefe de terreno"
                 f"{' ' + cap['nombre'] if cap else ''}?\n1. Sí\n2. No")
 
     if estado == "inicio":
@@ -528,8 +528,8 @@ def _procesar(telefono: str, texto: str, audio: bool) -> list[str]:
             entendi = (f"\nEntendí: {'clima' if cl['eje'] == 'clima' else 'materiales o subcontratos'}"
                        + (f" en {cl['sector']}" if cl["sector"] else "") + (f", unos {cl['dias']} día(s)" if cl["dias"] else "") + ".")
         if audio:
-            return [f"Transcribí tu audio:\n«{texto}»{entendi}\n¿Está correcto?\n1. Sí, enviar al capataz\n2. No, corregir"]
-        return [f"Tu mensaje:\n«{texto}»{entendi}\n¿Lo envío al capataz?\n1. Sí, enviar\n2. No, corregir"]
+            return [f"Transcribí tu audio:\n«{texto}»{entendi}\n¿Está correcto?\n1. Sí, enviar al jefe de terreno\n2. No, corregir"]
+        return [f"Tu mensaje:\n«{texto}»{entendi}\n¿Lo envío al jefe de terreno?\n1. Sí, enviar\n2. No, corregir"]
 
     if estado == "confirmar":
         if _es_si(texto):

@@ -6,11 +6,11 @@ Importa una carta Gantt en Excel como proyecto de FaenApp.
     python importar_gantt.py mi_gantt.xlsx "Edificio Central" --inicio 2027-03-01 --dia 20   # simula 19 días de historial
 
 Columnas del Excel (una fila por tarea; los nombres aceptan variantes):
-    Piso | Frente | Tarea | Días | Personas | Capataz | Costo diario
+    Piso | Frente | Tarea | Días | Personas | Jefe de Terreno | Costo diario
   · Piso     sector donde se hace la tarea (Piso 1, Piso 2… Casa 1…). El orden de aparición es el orden de la obra, de abajo hacia arriba.
   · Frente   oficio o cuadrilla (Obra gruesa, Instalaciones…). El orden de aparición es el orden en que entran a cada piso.
-  · Personas, Capataz y Costo diario se leen de la primera fila de cada frente (el resto puede ir vacío).
-El capataz se asigna al frente solo si ya existe como usuario en FaenApp (mismo nombre).
+  · Personas, Jefe de Terreno y Costo diario se leen de la primera fila de cada frente (el resto puede ir vacío).
+El jefe de terreno se asigna al frente solo si ya existe como usuario en FaenApp (mismo nombre).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ ALIAS = {
     "inicio": ("inicio", "fecha de inicio", "fecha inicio", "comienzo", "start", "desde"),
     "fin": ("fin", "fecha de finalizacion", "fecha fin", "fecha de termino", "termino", "finalizacion", "end", "hasta"),
     "personas": ("personas", "dotacion", "gente", "trabajadores"),
-    "capataz": ("capataz", "responsable", "encargado", "jefe de frente", "propietario"),
+    "capataz": ("capataz", "jefe de terreno", "responsable", "encargado", "jefe de frente", "propietario"),
     "costo": ("costo diario", "costo", "costo dia", "costo por dia"),
 }
 DIAS_POR_DEFECTO = 2
@@ -318,7 +318,7 @@ def construir(filas: list[dict], nombre: str, inicio: str, dia: int = 1, jefe_em
     if jefe:
         equipo.append({"usuario": jefe["id"], "rol": "jefe", "frente": None})
     else:
-        avisos.append(f"No existe el usuario {jefe_email}: el proyecto quedó sin Jefe de Proyecto.")
+        avisos.append(f"No existe el usuario {jefe_email}: el proyecto quedó sin Administrador de Obra.")
     for k, fn in enumerate(frentes_ids, 1):
         fid = f"F{k}"
         fl = [f for f in filas if f["frente"] == fn]
@@ -347,7 +347,7 @@ def construir(filas: list[dict], nombre: str, inicio: str, dia: int = 1, jefe_em
         if u:
             equipo.append({"usuario": u["id"], "rol": "capataz", "frente": fid})
         elif cap != "Sin capataz":
-            avisos.append(f"El capataz «{cap}» no existe como usuario: invítalo desde el proyecto para que pueda cerrar el día de «{fn}».")
+            avisos.append(f"El jefe de terreno «{cap}» no existe como usuario: invítalo desde el proyecto para que pueda cerrar el día de «{fn}».")
     pid = re.sub(r"[^a-z0-9]+", "-", _n(nombre)).strip("-")[:60] or "proyecto"
     p = almacen._proyecto(pid, nombre, sectores, frentes, inicio, dia, gastos_generales, multa, equipo)
     import prevencion
@@ -388,7 +388,7 @@ def plantilla(ruta: str = "plantilla_carta_gantt.xlsx") -> str:
               "EDT arma la jerarquía: «P.1» es un resumen (un frente) y «P.1.3» una subtarea de ese frente.",
               "Cada subtarea termina en el número del piso o tramo: «Obra gruesa Piso 3», «Excavación Tramo 7». Ese número ordena el edificio.",
               "Si una actividad tiene Grupo1 y Grupo2, FaenApp las junta en un solo frente. Los hitos (0 días) se omiten.",
-              "«Nombres de los recursos» (opcional) = capataz del frente; debe existir como usuario en FaenApp (mismo nombre).",
+              "«Nombres de los recursos» (opcional) = jefe de terreno del frente; debe existir como usuario en FaenApp (mismo nombre).",
               "También se aceptan tablas simples con Piso, Frente, Tarea y Días."]:
         ws2.append([l])
     ws2.column_dimensions["A"].width = 120

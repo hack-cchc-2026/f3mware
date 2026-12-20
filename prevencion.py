@@ -7,7 +7,7 @@ Prevención de Chuzo: anticipa problemas en tres ejes y los convierte en alertas
   3. VOZ              el texto transcrito de un audio se clasifica en clima / suministros / otro (ver `clasificar`).
 
 Regla de oro: el código calcula (fechas, días, efecto en la entrega); Chuzo solo propone. Nada cambia la Gantt
-sin que el Jefe de Proyecto lo apruebe.
+sin que el Administrador de Obra lo apruebe.
 """
 
 from __future__ import annotations
@@ -266,9 +266,6 @@ def suministros_demo(p: dict) -> list[dict]:
         {"id": "S3", "tipo": "subcontrato", "nombre": "Subcontrato eléctrico (canalización)", "proveedor": "ElectroSur Ltda.",
          "frente": "F2", "sector": None, "fecha_entrega": None, "estado": "confirmado", "responsable": "Paula Andrade",
          "revisar_cada_dias": 14, "ultima_revision": iso(-20)},
-        {"id": "S4", "tipo": "material", "nombre": "Fierro A630 (enfierradura)", "proveedor": "Gerdau Aza", "frente": "F1",
-         "sector": None, "fecha_entrega": None, "estado": "pendiente", "responsable": "Luis Morales",
-         "stock_dias": 9, "reposicion": False},
     ]
 
 
@@ -278,8 +275,12 @@ def migrar(p: dict) -> bool:
     if "suministros" not in p:
         p["suministros"] = suministros_demo(p)
         cambio = True
-    if p["id"] == "edificio-los-aromos" and not any(x["id"] == "S4" for x in p["suministros"]):
-        p["suministros"].append([x for x in suministros_demo(p) if x["id"] == "S4"][0])
+    if any(x["id"] == "S4" and x.get("stock_dias") is not None for x in p["suministros"]):   # reemplazado por el plan de abastecimiento
+        p["suministros"] = [x for x in p["suministros"] if x["id"] != "S4"]
+        cambio = True
+    if "abastecimiento" not in p:
+        import abastecimiento
+        p["abastecimiento"] = abastecimiento.demo(p)
         cambio = True
     for k, v in (("prevencion_estado", {}), ("avisos_enviados", [])):
         if k not in p:
@@ -300,7 +301,8 @@ def _necesario_dia(p: dict, s: dict, proy: dict, est: dict) -> int | None:
 
 
 def alertas_suministros(p: dict) -> list[dict]:
-    salida = []
+    import abastecimiento  # evita el import circular
+    salida = abastecimiento.alertas(p)
     est = estado_actual(p)
     proy = proyectar(p, est)
     hoy_d = fecha_de(p, p["dia_actual"])
@@ -416,6 +418,8 @@ def riesgos_gantt(p: dict) -> list[dict]:
                 out.append({"id": f"r-sub-{s['id']}", "tipo": "subcontrato", "etiqueta": f"revisar {nom}", "ini": hoy, "fin": hoy + 2,
                             "prob": 50, "nivel": "medio", "frente": s.get("frente"),
                             "detalle": "Revisión de subcontrato atrasada."})
+    import abastecimiento
+    out += abastecimiento.riesgos(p)
     try:
         dias = clima(p)["dias"]
     except Exception:  # noqa: BLE001
@@ -459,7 +463,7 @@ NUMEROS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco
 def clasificar(texto: str, sectores: list[str] | None = None) -> dict:
     """
     Qué dice un mensaje (texto o audio transcrito): eje (clima | suministros | otro), tipo de imprevisto sugerido,
-    días estimados y sector. Es solo una SUGERENCIA para que el capataz la confirme.
+    días estimados y sector. Es solo una SUGERENCIA para que el jefe de terreno la confirme.
     """
     t = " " + _sin_tildes(texto) + " "
     tipo = None
