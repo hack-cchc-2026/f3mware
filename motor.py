@@ -5,7 +5,7 @@ Cada frente (obra gruesa, instalaciones, tabiquería, terminaciones…) recorre 
 sectores en orden (piso 1, piso 2…). Un frente solo puede entrar a un sector
 cuando el frente anterior lo terminó, más una holgura de seguridad.
 
-El avance se registra con una lista de tareas por sector: el capataz marca las
+El avance se registra con una lista de tareas por sector: el jefe de terreno marca las
 que terminó en el día. Con eso el motor:
 
   1. calcula el ritmo real de cada frente,
@@ -94,7 +94,7 @@ def ritmo(p: dict, est: dict, frente: dict) -> float:
     """
     Sectores por día que el frente está logrando.
 
-    Promedia el avance de los días en que el capataz cerró su jornada (días
+    Promedia el avance de los días en que el jefe de terreno cerró su jornada (días
     trabajados): los días en que el frente estuvo parado no bajan su ritmo.
     Si se aprobó un cambio para el frente (por ejemplo un refuerzo), se mide
     desde ese día; mientras haya menos de 3 días medidos, se usa el ritmo
@@ -310,7 +310,7 @@ def alternativas(p: dict, choque: dict) -> list[dict]:
 
     sup_refuerzo = [
         f"Se puede sumar {ref['descripcion']} a {lento['nombre']} desde mañana, con +{ref['aumento_ritmo_pct']}% "
-        f"de ritmo y un costo de {_clp(ref['costo_diario'])} por día (confirmar con {lento['capataz']}).",
+        f"de ritmo y un costo de {_clp(ref['costo_diario'])} por día (confirmar con el jefe de terreno {lento['capataz']}).",
         f"Hay espacio y frente de trabajo en {lento['nombre']} para el refuerzo sin interferir con otras cuadrillas.",
     ]
 
@@ -388,9 +388,9 @@ def supuestos_generales(p: dict) -> list[str]:
         f"Jornada de {JORNADA_HORAS} horas; días corridos desde el {fecha(p, 1)} (sin feriados).",
         f"Costo total = cuadrillas paradas + costo extra + gastos generales ({_clp(p['gastos_generales_diarios'])}/día) "
         f"+ atraso ({_clp(p.get('multa_diaria', 0))} por día sobre la entrega del programa base).",
-        "El ritmo de cada frente es el promedio de sus últimos días trabajados, según la lista de tareas del capataz.",
+        "El ritmo de cada frente es el promedio de sus últimos días trabajados, según la lista de tareas del jefe de terreno.",
         f"Un frente entra a un sector cuando el anterior lo terminó, más {p['holgura_dias']} día(s) de holgura.",
-        "Los imprevistos detienen al frente los días informados por el capataz.",
+        "Los imprevistos detienen al frente los días informados por el jefe de terreno.",
     ]
 
 

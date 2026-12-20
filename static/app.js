@@ -1,4 +1,4 @@
-/* FaenApp — página por perfil (Jefe de Proyecto, Capataz, Obrero) con Chuzo. */
+/* FaenApp — página por perfil (Administrador de Obra, Jefe de Terreno, Obrero) con Chuzo. */
 "use strict";
 
 const $ = s => document.querySelector(s);
@@ -11,7 +11,8 @@ const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 let TOKEN = localStorage.getItem("faenapp_token") || "";
 let YO = null;          // usuario + proyectos
 let P = null;           // vista del proyecto abierto
-let semanaVista = null; // semana que muestra la Gantt
+let semanaVista = null;
+let estiloSemana = "calendario"; // calendario (días × frentes) o barras (tipo Project) // semana que muestra la Gantt
 let sondeo = null;
 
 function toast(t, ms = 3500) {
@@ -43,7 +44,7 @@ function barra() {
   if (!YO) return "";
   const u = YO.usuario;
   return `<header class="barra">
-    <a class="logo" href="#/perfil"><img src="/static/chuzo.jpg" alt="" width="32" height="32"><span class="marca">Faen<em>App</em></span></a>
+    <a class="logo" href="#/perfil"><img src="/static/chuzo.png" alt="" width="32" height="32"><span class="marca">Faen<em>App</em></span></a>
     <div class="yo">${esc(u.nombre)}<small>${esc(u.rol_nombre)}</small></div>
     <button class="salir" id="btn-salir">Salir</button>
   </header>`;
@@ -91,10 +92,10 @@ function vistaHero() {
       <div class="acciones">
         ${TOKEN ? `<a class="btn primario" href="#/perfil">Ir a mis proyectos</a>` : `<a class="btn primario" href="#/login">Iniciar sesión</a>`}
       </div>
-      <div class="rasgos"><span>Jefe de Proyecto</span><span>Capataz</span><span>Obrero</span></div>
+      <div class="rasgos"><span>Administrador de Obra</span><span>Jefe de Terreno</span><span>Obrero</span></div>
     </div>
     <div class="mascota">
-      <img src="/static/chuzo.jpg" alt="Chuzo, el agente de FaenApp"></div>
+      <img src="/static/chuzo.png" alt="Chuzo, el agente de FaenApp"></div>
   </section>`;
 }
 
@@ -103,7 +104,7 @@ async function vistaLogin() {
   ocultarChuzo();
   $("#app").innerHTML = `<section class="acceso">
     <div class="formulario">
-      <a class="logo" href="#/" style="color:var(--texto)"><img src="/static/chuzo.jpg" alt="" width="36"><span class="marca">Faen<em style="color:var(--naranjo)">App</em></span></a>
+      <a class="logo" href="#/" style="color:var(--texto)"><img src="/static/chuzo.png" alt="" width="36"><span class="marca">Faen<em style="color:var(--naranjo)">App</em></span></a>
       <h1 style="margin-top:24px">Inicio de sesión</h1>
       <form id="f-login">
         <label class="campo" for="l-email">Correo</label><input id="l-email" type="email" autocomplete="username" required>
@@ -111,10 +112,10 @@ async function vistaLogin() {
         <div id="l-error"></div>
         <button class="btn primario ancho" style="margin-top:16px">Entrar</button>
       </form>
-      <p class="chico">¿Capataz u obrero? Tu jefe de proyecto te envía una invitación por correo para crear tu cuenta.</p>
+      <p class="chico">¿Jefe de Terreno u obrero? Tu administrador de obra te envía una invitación por correo para crear tu cuenta.</p>
       <div class="demo-cuentas" id="demo-cuentas"></div>
     </div>
-    <div class="panel">${CIUDAD}<div class="mensaje"><img src="/static/chuzo.jpg" alt=""><p>Coordina tus frentes de trabajo con Chuzo.</p></div></div>
+    <div class="panel">${CIUDAD}<div class="mensaje"><img src="/static/chuzo.png" alt=""><p>Coordina tus frentes de trabajo con Chuzo.</p></div></div>
   </section>`;
   $("#f-login").onsubmit = async e => {
     e.preventDefault();
@@ -143,7 +144,7 @@ async function vistaRegistro(token) {
   catch (e) { $("#app").innerHTML = `<main><div class="tarjeta"><h1>Invitación no válida</h1><p>${esc(e.message)}</p><a class="btn primario" href="#/login">Ir al inicio de sesión</a></div></main>`; return; }
   $("#app").innerHTML = `<section class="acceso">
     <div class="formulario">
-      <a class="logo" href="#/" style="color:var(--texto)"><img src="/static/chuzo.jpg" alt="" width="36"><span class="marca">Faen<em style="color:var(--naranjo)">App</em></span></a>
+      <a class="logo" href="#/" style="color:var(--texto)"><img src="/static/chuzo.png" alt="" width="36"><span class="marca">Faen<em style="color:var(--naranjo)">App</em></span></a>
       <h1 style="margin-top:24px">Registro</h1>
       <p class="suave">${esc(inv.por)} te invitó como <b>${esc(inv.rol_nombre)}</b> al proyecto <b>${esc(inv.proyecto_nombre)}</b>.</p>
       <form id="f-reg">
@@ -156,7 +157,7 @@ async function vistaRegistro(token) {
       </form>
       <p class="chico">Con tu teléfono podrás escribirle a Chuzo por WhatsApp.</p>
     </div>
-    <div class="panel">${CIUDAD}<div class="mensaje"><img src="/static/chuzo.jpg" alt=""><p>Bienvenido al equipo de ${esc(inv.proyecto_nombre)}.</p></div></div>
+    <div class="panel">${CIUDAD}<div class="mensaje"><img src="/static/chuzo.png" alt=""><p>Bienvenido al equipo de ${esc(inv.proyecto_nombre)}.</p></div></div>
   </section>`;
   $("#f-reg").onsubmit = async e => {
     e.preventDefault();
@@ -177,6 +178,8 @@ function formularioImportar() {
     <label class="campo">Nombre del proyecto</label><input id="imp-nombre" placeholder="Ej.: Edificio Central" maxlength="80">
     <label class="campo">Fecha de inicio de la obra</label><input id="imp-inicio" type="date" value="${hoy}">
     <label class="campo">Carta Gantt (.xlsx o .pdf)</label><input id="imp-archivo" type="file" accept=".xlsx,.pdf">
+    <label class="campo">Plan de abastecimiento (opcional, .xlsx o .pdf)</label><input id="imp-plan" type="file" accept=".xlsx,.pdf">
+    <p class="chico">Materiales, entregas y stock. Chuzo los cruza con la carta Gantt y avisa antes de que se acaben. También lo puedes subir después en «📦 Abastecimiento». <a href="#" id="imp-plantilla-ab">Descargar plantilla</a></p>
     <label class="campo" style="font-weight:400"><input type="checkbox" id="imp-sim" style="width:auto"> Solo para pruebas: simular avance hasta el día
       <input id="imp-dia" type="number" min="2" max="150" value="20" style="width:90px;display:inline-block;padding:6px"></label>
     <button class="btn primario ancho" id="imp-enviar" style="margin-top:12px">Crear proyecto</button>
@@ -188,6 +191,11 @@ function conectarImportar() {
     const r = await fetch("/api/plantilla-gantt"), a = document.createElement("a");
     a.href = URL.createObjectURL(await r.blob()); a.download = "plantilla_carta_gantt.xlsx"; a.click();
   };
+  $("#imp-plantilla-ab").onclick = async ev => {
+    ev.preventDefault();
+    const r = await fetch("/api/plantilla-abastecimiento"), a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob()); a.download = "plantilla_plan_abastecimiento.xlsx"; a.click();
+  };
   $("#imp-enviar").onclick = async () => {
     const f = $("#imp-archivo").files[0], nombre = $("#imp-nombre").value.trim(), box = $("#imp-aviso");
     if (!nombre || !f) { box.innerHTML = `<div class="aviso amarillo">Escribe un nombre y elige el Excel.</div>`; return; }
@@ -198,6 +206,14 @@ function conectarImportar() {
         { method: "POST", headers: { Authorization: "Bearer " + TOKEN }, body: await f.arrayBuffer() });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.detail || "No se pudo crear el proyecto");
+      const plan = $("#imp-plan").files[0];
+      if (plan) {
+        const r2 = await fetch(`/api/proyectos/${encodeURIComponent(d.id)}/abastecimiento/importar`,
+          { method: "POST", headers: { Authorization: "Bearer " + TOKEN }, body: await plan.arrayBuffer() });
+        const d2 = await r2.json().catch(() => ({}));
+        if (!r2.ok) d.avisos.push("El proyecto se creó, pero el plan de abastecimiento no se pudo leer: " + (d2.detail || "revisa el archivo") + ". Puedes subirlo en «📦 Abastecimiento».");
+        else (d2.avisos || []).forEach(a => d.avisos.push("Abastecimiento: " + a));
+      }
       if (d.avisos.length) { box.innerHTML = d.avisos.map(a => `<div class="aviso amarillo">⚠ ${esc(a)}</div>`).join("") + `<a class="btn oscuro" href="#/p/${esc(d.id)}">Abrir el proyecto</a>`; }
       else location.hash = "#/p/" + d.id;
     } catch (e) { box.innerHTML = `<div class="aviso rojo">${esc(e.message)}</div>`; }
@@ -230,7 +246,7 @@ function vistaPerfil() {
     </div>
     ${u.rol === "jefe" ? formularioImportar() : ""}
     <div class="tarjeta"><h2>WhatsApp de Chuzo</h2>
-      <p class="suave">${u.rol === "obrero" ? "Escríbele a Chuzo para enviar una alerta a tu capataz." : "Chuzo te avisa por WhatsApp cuando hay alertas por revisar."}</p>
+      <p class="suave">${u.rol === "obrero" ? "Escríbele a Chuzo para enviar una alerta a tu jefe de terreno." : "Chuzo te avisa por WhatsApp cuando hay alertas por revisar."}</p>
       <a class="btn oscuro" href="#/whatsapp">💬 Abrir WhatsApp de Chuzo (simulado)</a></div>
   </main>`;
   conectarBarra();
@@ -297,8 +313,8 @@ function pintarProyecto() {
       <button class="btn primario" id="btn-revisar">🔎 Revisar estado del proyecto</button>
       <a class="btn oscuro" href="#/p/${esc(P.id)}/reporte">📄 Generar reporte de Chuzo</a>
       <a class="btn claro" href="#/whatsapp">💬 WhatsApp</a>
-      <button class="btn claro" id="btn-clima" title="Clima de la planificación y estado de las alertas por WhatsApp">🌦️ Clima y avisos</button></div>` : ""}
-    ${!esJefe ? `<div class="acciones-proyecto"><a class="btn claro" href="#/whatsapp">💬 WhatsApp de Chuzo</a>${P.rol === "capataz" ? `<button class="btn claro" id="btn-clima" title="Clima de la planificación y estado de las alertas por WhatsApp">🌦️ Clima y avisos</button>` : ""}</div>` : ""}
+      <button class="btn claro" id="btn-clima" title="Clima de la planificación y estado de las alertas por WhatsApp">🌦️ Clima y avisos</button><button class="btn claro" id="btn-abast" title="Plan de abastecimiento cruzado con la carta Gantt: cuándo se acaba cada material">📦 Abastecimiento</button></div>` : ""}
+    ${!esJefe ? `<div class="acciones-proyecto"><a class="btn claro" href="#/whatsapp">💬 WhatsApp de Chuzo</a>${P.rol === "capataz" ? `<button class="btn claro" id="btn-clima" title="Clima de la planificación y estado de las alertas por WhatsApp">🌦️ Clima y avisos</button><button class="btn claro" id="btn-abast" title="Plan de abastecimiento cruzado con la carta Gantt: cuándo se acaba cada material">📦 Abastecimiento</button>` : ""}</div>` : ""}
     ${P.rol !== "obrero" ? vigilanciaHTML() : ""}
     <div class="columnas">
       <div>
@@ -308,7 +324,7 @@ function pintarProyecto() {
       <div class="lateral ${esCap ? "primero" : ""}">
         ${esCap ? `<div class="tarjeta" id="mi-frente"></div>` : ""}
         ${esJefe ? panelJefe() : ""}
-        ${P.rol === "obrero" ? `<div class="tarjeta"><h2>Tu acceso</h2><p class="suave">Puedes ver el tablero y sus actualizaciones. Para avisar un problema en terreno, escríbele a Chuzo por WhatsApp: él se lo hace llegar a tu capataz.</p><a class="btn oscuro ancho" href="#/whatsapp">💬 Escribir a Chuzo</a></div>` : ""}
+        ${P.rol === "obrero" ? `<div class="tarjeta"><h2>Tu acceso</h2><p class="suave">Puedes ver el tablero y sus actualizaciones. Para avisar un problema en terreno, escríbele a Chuzo por WhatsApp: él se lo hace llegar a tu jefe de terreno.</p><a class="btn oscuro ancho" href="#/whatsapp">💬 Escribir a Chuzo</a></div>` : ""}
       </div>
     </div>
   </main>`;
@@ -319,7 +335,7 @@ function pintarProyecto() {
 }
 
 // ---------------------------------------------------------------- Gantt vertical semanal (basada en hitos)
-function gantt() {
+function ganttCalendario() {
   const n = semanaVista.n, d0 = (n - 1) * 7 + 1;
   const maxSemana = Math.ceil(P.cronograma.fin_obra / 7);
   const frentes = P.frentes;
@@ -327,13 +343,15 @@ function gantt() {
   for (let i = 0; i < 7; i++) {
     const d = d0 + i;
     filas += `<tr class="${d === P.dia_actual ? "hoy" : ""}"><td class="dia">${DIAS[i]} <span style="white-space:nowrap">${fechaDia(d)}</span><small>día ${d}${d === P.dia_actual ? " · hoy" : ""}</small></td>`;
-    for (const f of frentes) {
+    for (const [fi, f] of frentes.entries()) {
+      const col = ED_COLORES[fi % ED_COLORES.length];
       const c = P.cronograma.dias[f.id][String(d)];
       if (!c) { filas += `<td></td>`; continue; }
       const corto = s => s.replace(/^(piso|tramo|casa|nivel|torre|planta|sector|etapa)\s*(\d+)$/i, (_, w, k) => w[0].toUpperCase() + k);
       const etiqueta = { real: corto(c.sector), proy: corto(c.sector), espera: "Espera " + corto(c.sector),
         detenido: "Detenido", parado: "Parado" }[c.tipo];
-      filas += `<td class="${c.tipo}" title="${esc(f.nombre)} · ${esc(c.sector)} · ${c.tipo}${c.hito ? " · sector terminado" : ""}">${esc(etiqueta)}${c.hito ? `<span class="hito" title="Sector terminado">◆</span>` : ""}</td>`;
+      const estilo = c.tipo === "proy" ? ` style="background:${col}26;border-color:${col}88;color:${col};font-weight:700"` : c.tipo === "real" ? ` style="border-color:${col}"` : "";
+      filas += `<td class="${c.tipo}"${estilo} title="${esc(f.nombre)} · ${esc(c.sector)} · ${c.tipo}${c.hito ? " · sector terminado" : ""}">${esc(etiqueta)}${c.hito ? `<span class="hito" title="Sector terminado">◆</span>` : ""}</td>`;
     }
     filas += "</tr>";
   }
@@ -343,13 +361,68 @@ function gantt() {
       <button id="sem-sig" ${n >= maxSemana ? "disabled" : ""} aria-label="Semana siguiente">›</button>
     </div>
     <div class="gantt-wrap"><table class="gantt" style="min-width:${70 + frentes.length * 96}px">
-      <tr><th class="dia"></th>${frentes.map(f => `<th title="${esc(f.nombre)}${f.capataz && f.capataz !== "Sin capataz" ? " · " + esc(f.capataz) : ""}"><b>${esc(f.nombre)}</b>${f.capataz && f.capataz !== "Sin capataz" ? `<span class="cap">${esc(f.capataz)}</span>` : ""}</th>`).join("")}</tr>
+      <tr><th class="dia"></th>${frentes.map((f, fi) => `<th style="border-bottom:4px solid ${ED_COLORES[fi % ED_COLORES.length]}" title="${esc(f.nombre)}${f.capataz && f.capataz !== "Sin capataz" ? " · " + esc(f.capataz) : ""}"><b>${esc(f.nombre)}</b>${f.capataz && f.capataz !== "Sin capataz" ? `<span class="cap">${esc(f.capataz)}</span>` : ""}</th>`).join("")}</tr>
+      ${filas}
+    </table></div>
+    <div class="leyenda"><span style="--c:var(--verde-c)">Realizado</span><span style="--c:var(--azul-c)">Programado (el color de cada frente)</span>
+      <span style="--c:var(--rojo-c)">Espera prevista</span><span style="--c:var(--amarillo-c)">Detenido por imprevisto</span>
+      <span style="--c:var(--gris-c)">Parado</span><span style="--c:var(--amarillo)">◆ Sector terminado</span></div>`;
+}
+function ganttBarras() {
+  const n = semanaVista.n, d0 = (n - 1) * 7 + 1;
+  const maxSemana = Math.ceil(P.cronograma.fin_obra / 7);
+  const corto = s => s.replace(/^(piso|tramo|casa|nivel|torre|planta|sector|etapa)\s*(\d+)$/i, (_, w, k) => w[0].toUpperCase() + k);
+  const ROT = { real: "Realizado", proy: "Programado", espera: "Espera prevista", detenido: "Detenido por imprevisto", parado: "Parado" };
+  const cap = f => f.capataz && f.capataz !== "Sin capataz" ? f.capataz : "";
+  let id = 0, filas = "";
+  for (const f of P.frentes) {
+    // tramos continuos de la semana: mismo sector y mismo estado
+    const seg = [];
+    for (let i = 0; i < 7; i++) {
+      const c = P.cronograma.dias[f.id][String(d0 + i)];
+      if (!c) continue;
+      const u = seg[seg.length - 1];
+      if (u && u.fin === i - 1 && u.sector === c.sector && u.tipo === c.tipo) { u.fin = i; u.hito = u.hito || !!c.hito; }
+      else seg.push({ sector: c.sector, tipo: c.tipo, ini: i, fin: i, hito: !!c.hito });
+    }
+    if (!seg.length) continue;
+    const i0 = seg[0].ini, i1 = seg[seg.length - 1].fin;
+    const celdasFondo = (desde, hasta) => { let h = ""; for (let i = desde; i < hasta; i++) h += `<td class="${(i >= 5 ? "fin " : "") + (d0 + i === P.dia_actual ? "hoyc" : "")}"></td>`; return h; };
+    const resumen = `<tr class="g-res"><td class="g-id">${++id}</td><td class="g-nom" title="${esc(f.nombre)}"><b>${esc(f.nombre)}</b>${cap(f) ? `<small>${esc(cap(f))}</small>` : ""}</td>
+      <td class="g-num">${i1 - i0 + 1} d</td><td class="g-num">${fechaDia(d0 + i0)}</td><td class="g-num">${fechaDia(d0 + i1)}</td>
+      ${celdasFondo(0, i0)}<td colspan="${i1 - i0 + 1}" class="g-cel"><div class="barra-res"></div></td>${celdasFondo(i1 + 1, 7)}</tr>`;
+    let hijos = "";
+    for (const g of seg) {
+      const tip = `${f.nombre} · ${g.sector} · ${ROT[g.tipo]}${g.hito ? " · sector terminado" : ""} (${fechaDia(d0 + g.ini)} al ${fechaDia(d0 + g.fin)})`;
+      const lbl = g.tipo === "espera" ? "Espera " + corto(g.sector) : g.tipo === "detenido" ? "Detenido" : g.tipo === "parado" ? "Parado" : g.sector;
+      hijos += `<tr class="g-tar"><td class="g-id">${++id}</td><td class="g-nom sub" title="${esc(tip)}">${esc(lbl)}</td>
+        <td class="g-num">${g.fin - g.ini + 1} d</td><td class="g-num">${fechaDia(d0 + g.ini)}</td><td class="g-num">${fechaDia(d0 + g.fin)}</td>
+        ${celdasFondo(0, g.ini)}<td colspan="${g.fin - g.ini + 1}" class="g-cel" title="${esc(tip)}"><div class="gbarra ${g.tipo}"><span>${esc(corto(g.sector))}</span></div>${g.hito ? `<span class="hito-g" title="Sector terminado">◆</span>` : ""}</td>${celdasFondo(g.fin + 1, 7)}</tr>`;
+    }
+    filas += resumen + hijos;
+  }
+  if (!filas) filas = `<tr><td colspan="12" class="suave" style="padding:18px;text-align:center">Sin tareas programadas esta semana.</td></tr>`;
+  let cab = "";
+  for (let i = 0; i < 7; i++) cab += `<th class="g-dia ${i >= 5 ? "fin" : ""} ${d0 + i === P.dia_actual ? "hoy" : ""}"><span>${DIAS[i].slice(0, 3)}</span><b>${fechaDia(d0 + i).slice(0, 2)}</b></th>`;
+  return `<div class="semana-nav">
+      <button id="sem-ant" ${n <= 1 ? "disabled" : ""} aria-label="Semana anterior">‹</button>
+      <div class="titulo">Semana ${n}<small>${fechaDia(d0)} al ${fechaDia(d0 + 6)}${n === P.semana_actual ? " · semana actual" : ""}</small></div>
+      <button id="sem-sig" ${n >= maxSemana ? "disabled" : ""} aria-label="Semana siguiente">›</button>
+    </div>
+    <div class="gantt-wrap"><table class="gantt2">
+      <tr><th class="g-id">Id</th><th class="g-nom">Nombre de tarea</th><th class="g-num">Dur.</th><th class="g-num">Inicio</th><th class="g-num">Fin</th>${cab}</tr>
       ${filas}
     </table></div>
     <div class="leyenda"><span style="--c:var(--verde-c)">Realizado</span><span style="--c:var(--azul-c)">Programado</span>
       <span style="--c:var(--rojo-c)">Espera prevista</span><span style="--c:var(--amarillo-c)">Detenido por imprevisto</span>
-      <span style="--c:var(--gris-c)">Parado</span><span style="--c:var(--amarillo)">◆ Sector terminado</span></div>`;
+      <span style="--c:var(--gris-c)">Parado</span><span style="--c:var(--amarillo)">◆ Sector terminado</span><span style="--c:#2b2f38">▬ Resumen del frente</span></div>`;
 }
+
+function gantt() {
+  const sel = `<div class="sel-estilo"><button data-estilo="calendario" class="${estiloSemana === "calendario" ? "act" : ""}">📅 Calendario</button><button data-estilo="barras" class="${estiloSemana === "barras" ? "act" : ""}">📊 Barras</button></div>`;
+  return sel + (estiloSemana === "barras" ? ganttBarras() : ganttCalendario());
+}
+
 // Pestañas del tablero: vista de edificio (Big Room) y Gantt semanal
 let vistaGantt = localStorage.getItem("faenapp_vista") || "edificio";
 function tarjetaGantt() {
@@ -362,11 +435,12 @@ function conectarGantt() {
   document.querySelectorAll(".pestanas button").forEach(b => b.onclick = () => { vistaGantt = b.dataset.vista; localStorage.setItem("faenapp_vista", vistaGantt); pintarProyecto(); });
   if (vistaGantt === "edificio") conectarEdificio();
   const a = $("#sem-ant"), s = $("#sem-sig");
+  document.querySelectorAll(".sel-estilo button").forEach(b => b.onclick = () => { estiloSemana = b.dataset.estilo; pintarProyecto(); });
   if (a) a.onclick = () => { semanaVista.n--; pintarProyecto(); };
   if (s) s.onclick = () => { semanaVista.n++; pintarProyecto(); };
 }
 
-// ---------------------------------------------------------------- Capataz: mi frente hoy
+// ---------------------------------------------------------------- Jefe de Terreno: mi frente hoy
 function pintarMiFrente() {
   const box = $("#mi-frente");
   const f = P.frentes.find(x => x.id === P.mi_frente);
@@ -417,12 +491,12 @@ function panelJefe() {
   const opcionesFrente = P.frentes.map(f => `<option value="${f.id}">${esc(f.nombre)}</option>`).join("");
   return `<div class="tarjeta"><h2>Equipo</h2>
       <ul class="lista-simple">${P.equipo.map(m => `<li><b>${esc(m.nombre)}</b> · ${esc(m.rol)}${m.frente !== "—" ? " · " + esc(m.frente) : ""}<div class="chico">${esc(m.telefono)}</div></li>`).join("")}</ul>
-      <details style="margin-top:10px"><summary><b>✉️ Invitar capataz u obrero</b></summary>
+      <details style="margin-top:10px"><summary><b>✉️ Invitar jefe de terreno u obrero</b></summary>
         <form id="f-inv">
           <label class="campo">Nombre</label><input id="i-nombre" required>
           <label class="campo">Correo</label><input id="i-email" type="email" required>
           <label class="campo">Teléfono (WhatsApp)</label><input id="i-tel" placeholder="+569…">
-          <div class="form-fila"><div><label class="campo">Perfil</label><select id="i-rol"><option value="obrero">Obrero</option><option value="capataz">Capataz</option></select></div>
+          <div class="form-fila"><div><label class="campo">Perfil</label><select id="i-rol"><option value="obrero">Obrero</option><option value="capataz">Jefe de Terreno</option></select></div>
           <div><label class="campo">Frente</label><select id="i-frente">${opcionesFrente}</select></div></div>
           <button class="btn primario ancho" style="margin-top:12px">Enviar invitación</button>
         </form><div id="i-res"></div></details>
@@ -430,7 +504,7 @@ function panelJefe() {
     <details class="tarjeta"><summary>Bitácora</summary>
       <div style="margin-top:10px">${P.bitacora.map(b => `<div class="evento ${esc(b.tipo)}"><small>${fechaDia(b.dia)} · ${esc(b.autor)}</small>${esc(b.texto)}</div>`).join("")}</div></details>
     <div class="tarjeta"><h2>Chuzo</h2>
-      <p class="chico">${P.agente_activo ? "Activo: revisa la obra cada vez que un capataz cierra el día." : "En pausa: no levantará alertas nuevas."}</p>
+      <p class="chico">${P.agente_activo ? "Activo: revisa la obra cada vez que un jefe de terreno cierra el día." : "En pausa: no levantará alertas nuevas."}</p>
       <button class="btn claro ancho" id="btn-agente">${P.agente_activo ? "Pausar a Chuzo" : "Activar a Chuzo"}</button>
       ${YO.demo ? `<h3>Demo</h3><button class="btn claro ancho" id="btn-dia">Pasar al día siguiente ›</button>
       <button class="btn claro ancho" id="btn-reset" style="margin-top:8px">Reiniciar demo</button>` : ""}
@@ -443,7 +517,7 @@ function conectarJefe() {
     document.querySelector(".velo")?.remove();
     const velo = document.createElement("div"); velo.className = "velo";
     velo.innerHTML = `<div class="ventana"><h2>🗑️ Eliminar «${esc(P.nombre)}»</h2>
-      <p>El proyecto desaparece para todo el equipo (jefe, capataces y obreros). Queda una copia en la carpeta <code>datos/papelera</code> por si hay que recuperarlo.</p>
+      <p>El proyecto desaparece para todo el equipo (jefe, jefes de terreno y obreros). Queda una copia en la carpeta <code>datos/papelera</code> por si hay que recuperarlo.</p>
       <label class="campo">Escribe el nombre del proyecto para confirmar</label><input id="del-nombre" autocomplete="off" placeholder="${esc(P.nombre)}">
       <div class="acciones-proyecto" style="margin-top:14px"><button class="btn peligro" id="del-ok" disabled>Eliminar</button><button class="btn claro" id="del-no">Cancelar</button></div>
       <div id="del-aviso"></div></div>`;
@@ -561,7 +635,7 @@ function verAlerta(i) {
   return verMensaje(a);
 }
 
-// --- Jefe de Proyecto: alerta → alternativas → confirmación → cambios en la Gantt
+// --- Administrador de Obra: alerta → alternativas → confirmación → cambios en la Gantt
 function verPropuesta(a) {
   const pr = P.propuestas.find(x => x.id === a.id);
   const c = pr.choque;
@@ -592,7 +666,7 @@ function confirmarAlternativa(pr, al) {
 }
 
 function pedirPropia(pr) {
-  decir("Escribe la alternativa que quieres aplicar. La registro y aviso a los capataces involucrados (no cambio la Gantt automáticamente).");
+  decir("Escribe la alternativa que quieres aplicar. La registro y aviso a los jefes de terreno involucrados (no cambio la Gantt automáticamente).");
   CHAT.paso = { tipo: "propia", pr };
   $("#chat-input").placeholder = "Escribe tu alternativa…"; $("#chat-input").focus();
 }
@@ -602,19 +676,19 @@ async function ejecutar(pr, alt, comentario) {
   try {
     P = await api("POST", `/api/proyectos/${P.id}/propuestas/${pr.id}`, { alternativa: alt, comentario });
     p.remove();
-    sistema(alt === "propia" ? "Alternativa registrada en la bitácora y avisada a los capataces." : "Cambios aplicados en la carta Gantt para todo el equipo. Avisos enviados por WhatsApp.");
+    sistema(alt === "propia" ? "Alternativa registrada en la bitácora y avisada a los jefes de terreno." : "Cambios aplicados en la carta Gantt para todo el equipo. Avisos enviados por WhatsApp.");
     pintarProyecto(); actualizarContador(P.alertas.length);
     CHAT.paso = null;
     if (P.alertas.length) listarAlertas(); else decir("No quedan alertas pendientes. 👍");
   } catch (e) { p.remove(); decir("No pude aplicar el cambio: " + e.message); }
 }
 
-// --- Capataz: mensaje de obrero → aceptar (tipo, días) o rechazar (motivo)
+// --- Jefe de Terreno: mensaje de obrero → aceptar (tipo, días) o rechazar (motivo)
 function verMensaje(a) {
   decir(`${a.titulo} · ${a.fecha}${a.audio ? " · audio transcrito 🎤" : ""}`, `<span class="cita">${esc(a.motivo)}</span>`);
   const sug = a.eje && a.eje !== "otro" && a.tipo_sugerido ? a : null;
   if (sug) decir(`Chuzo entendió: ${P.tipos_imprevisto[a.tipo_sugerido] || a.tipo_sugerido}${a.sector ? " en " + a.sector : ""}${a.dias_sugeridos ? ", unos " + a.dias_sugeridos + " día(s)" : ""}. Puedes aceptarlo así o ajustarlo.`);
-  decir("¿Es correcto? Si lo aceptas, se lo envío al jefe de proyecto para cambiar la planificación.");
+  decir("¿Es correcto? Si lo aceptas, se lo envío al administrador de obra para cambiar la planificación.");
   opciones([
     ...(sug ? [{ texto: `⚡ Aceptar como «${P.tipos_imprevisto[a.tipo_sugerido] || a.tipo_sugerido}»${a.dias_sugeridos ? ", " + a.dias_sugeridos + " día(s)" : ""}`, fn: () => pedirComentario(a, a.tipo_sugerido, a.dias_sugeridos || 1) }] : []),
     { texto: "✅ Aceptar y alertar al jefe", fn: () => elegirTipo(a) },
@@ -640,7 +714,7 @@ async function enviarVerificacion(a, aceptar, tipo, dias, motivo) {
   try {
     const r = await api("POST", `/api/proyectos/${P.id}/mensajes/${a.id}/verificar`, { aceptar, tipo: tipo || "otro", dias: dias || 1, motivo });
     P = r; p.remove(); pintarProyecto(); actualizarContador(P.alertas.length);
-    sistema(aceptar ? (r.propuesta_creada ? "Enviado al jefe de proyecto: Chuzo calculó alternativas y le avisó por WhatsApp." : "Enviado al jefe de proyecto.") : "Mensaje rechazado. Avisé al trabajador.");
+    sistema(aceptar ? (r.propuesta_creada ? "Enviado al administrador de obra: Chuzo calculó alternativas y le avisó por WhatsApp." : "Enviado al administrador de obra.") : "Mensaje rechazado. Avisé al trabajador.");
     if (P.alertas.length) listarAlertas();
   } catch (e) { p.remove(); decir("No pude registrarlo: " + e.message); }
 }
@@ -691,7 +765,7 @@ async function vistaReporte(pid) {
       <button class="btn claro" onclick="window.print()">🖨 Imprimir</button>
     </div>
     <div class="tarjeta">
-      <div class="cabecera"><img src="/static/chuzo.jpg" alt="" width="48"><div><h1>Reporte de Chuzo</h1><div class="suave">${esc(r.proyecto)} · ${esc(r.fecha)} · semana ${r.semana}</div></div>
+      <div class="cabecera"><img src="/static/chuzo.png" alt="" width="48"><div><h1>Reporte de Chuzo</h1><div class="suave">${esc(r.proyecto)} · ${esc(r.fecha)} · semana ${r.semana}</div></div>
         <span class="estado ${e.color}" style="margin-left:auto">${esc(e.texto)}</span></div>
       <p class="chico">Documento de apoyo: las decisiones las toma el equipo de obra; no reemplaza instrucciones de seguridad.</p>
       <h2>Resumen</h2><ul class="lista-simple">${r.resumen.map(l => `<li>${esc(l.replace(/^• /, ""))}</li>`).join("")}</ul>
@@ -724,7 +798,7 @@ async function vistaWhatsApp() {
   $("#app").innerHTML = barra() + `<main>
     <div class="migas"><a href="#/perfil">← Tus proyectos</a></div>
     <div class="telefono">
-      <header><a class="atras" href="#/perfil" aria-label="Volver">←</a><img src="/static/chuzo.jpg" alt=""><div><b>Chuzo · FaenApp</b><small>WhatsApp de ${esc(u.nombre)} (${esc(u.telefono)})</small></div></header>
+      <header><a class="atras" href="#/perfil" aria-label="Volver">←</a><img src="/static/chuzo.png" alt=""><div><b>Chuzo · FaenApp</b><small>WhatsApp de ${esc(u.nombre)} (${esc(u.telefono)})</small></div></header>
       <div class="wa-cuerpo" id="wa-cuerpo"></div>
       <form class="wa-entrada" id="wa-form">
         <button type="button" class="audio mic" id="wa-mic" title="Grabar un audio real (se transcribe con Whisper local)">🎙️</button>

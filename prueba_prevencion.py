@@ -72,8 +72,10 @@ assert any(a["titulo"].startswith("Revisar subcontrato") for a in sa)
 q = copy.deepcopy(p)
 for s in q["suministros"]:
     s["estado"] = "entregado"
+q["abastecimiento"] = []
 assert pv.alertas_suministros(q) == []
 q = copy.deepcopy(p)   # sin confirmar y para pronto
+q["abastecimiento"] = []
 d = pv.fecha_de(q, q["dia_actual"])
 q["suministros"] = [{"id": "X", "tipo": "material", "nombre": "Cemento", "proveedor": "Melón", "frente": "F1", "sector": None,
                      "fecha_necesaria": (d + dt.timedelta(days=4)).isoformat(), "fecha_entrega": (d + dt.timedelta(days=3)).isoformat(),

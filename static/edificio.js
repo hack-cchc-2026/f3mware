@@ -11,7 +11,7 @@ const edClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function edificioHTML() {
   const E = P.edificio;
-  const ley = E.frentes.map((f, i) => `<span title="${esc(f.nombre)} · capataz ${esc(f.capataz)}"><i style="background:${ED_COLORES[i % 6]}"></i><b>${esc(f.codigo)}</b></span>`).join("")
+  const ley = E.frentes.map((f, i) => `<span title="${esc(f.nombre)} · jefe de terreno ${esc(f.capataz)}"><i style="background:${ED_COLORES[i % 6]}"></i><b>${esc(f.codigo)}</b></span>`).join("")
     + `<span title="Imprevisto: el frente está detenido"><i class="ed-i-rojo"></i>!</span>`
     + `<span title="Pausa: el frente espera a que el anterior libere el sector"><i class="ed-i-pausa"></i>P</span>`
     + `<span title="Programa base (lo planificado originalmente)"><i class="ed-i-base"></i></span>`
@@ -29,7 +29,7 @@ function edificioHTML() {
     <div class="ed-ley">${ley}</div>
     <div class="ed-caja" id="ed-caja"><div class="ed-cab"><div class="ed-esq">${esc(edNombreVista())}</div><div id="ed-svcab"></div></div>
       <div class="ed-fil"><div id="ed-eti"></div><div id="ed-cuerpo"></div></div></div>
-    <p class="chico ed-ayuda">Arrastra para moverte · Ctrl/⌘ + rueda o los botones ＋ － para acercar · pasa el mouse por una pieza para ver capataz, fechas y avance.</p>`;
+    <p class="chico ed-ayuda">Arrastra para moverte · Ctrl/⌘ + rueda o los botones ＋ － para acercar · pasa el mouse por una pieza para ver jefe de terreno, fechas y avance.</p>`;
 }
 
 const edEsEdificio = () => P.edificio.sectores.every(s => /^(piso|nivel|torre|planta)/i.test(s));
@@ -41,7 +41,7 @@ function edDibujar() {
   const E = P.edificio, S = [...E.sectores].reverse();            // arriba = último piso
   const NF = E.frentes.length, edif = edEsEdificio();
   const px = ED.px, lh = ED.lh, RH = NF * lh + 14, TECHO = 52;
-  const dias = Math.max(E.fin_obra, E.fin_base) + 3, W = dias * px + 120;
+  const dias = Math.max(E.fin_obra, E.fin_base) + 12, W = dias * px + 120;
   const H = TECHO + S.length * RH;
   const fIdx = Object.fromEntries(E.frentes.map((f, i) => [f.id, i]));
   const fnom = Object.fromEntries(E.frentes.map(f => [f.id, f]));
@@ -53,7 +53,7 @@ function edDibujar() {
   const fechaDe = d => { const t = new Date(base0); t.setDate(t.getDate() + d - 1); return t; };
 
   // ---- riesgos (palitos |— alerta —|): se reparten en carriles para que no se pisen
-  const CAB0 = 58, R = (E.riesgos || []).filter(r => r.fin >= 1);
+  const CAB0 = 68, R = (E.riesgos || []).filter(r => r.fin >= 1);
   const COL = { alto: ["#d9534f", "#fbe3e1"], medio: ["#e08a00", "#fdf0d5"], bajo: ["#4f9d3a", "#e6f3de"] };
   const ICO = { material: "📦", clima: "🌧️", subcontrato: "📋" };
   const etq = r => `${ICO[r.tipo] || "⚠️"} ${r.prob}%`;
@@ -82,17 +82,15 @@ function edDibujar() {
   const dif = E.fin_obra !== E.fin_base;
   c += `<line x1="${x(E.fin_base + 1)}" x2="${x(E.fin_base + 1)}" y1="22" y2="${CAB0}" stroke="#5f6875" stroke-width="1.5"/><text x="${x(E.fin_base + 1) - 4}" y="${CAB0 - 4}" font-size="10" font-weight="700" text-anchor="end" fill="#5f6875" paint-order="stroke" stroke="#fff" stroke-width="3">Fin base</text>`;
   if (dif) c += `<line x1="${x(E.fin_obra + 1)}" x2="${x(E.fin_obra + 1)}" y1="22" y2="${CAB0}" stroke="#b3261e" stroke-width="1.5"/><text x="${x(E.fin_obra + 1) + 4}" y="${CAB0 - 4}" font-size="10" font-weight="700" fill="#b3261e" paint-order="stroke" stroke="#fff" stroke-width="3">Fin proyectado</text>`;
-  c += `<rect x="${x(E.hoy)}" y="22" width="${px}" height="${CAB0 - 22}" fill="#e8590c" opacity=".25"/><rect x="${x(E.hoy)}" y="22" width="3" height="${CAB0 - 22}" fill="#1f2630"/><rect x="${x(E.hoy) - 17}" y="22" width="40" height="15" rx="7" fill="#1f2630"/><text x="${x(E.hoy) + 3}" y="33" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">HOY</text>`;
+  c += `<rect x="${x(E.hoy)}" y="22" width="${px}" height="${CAB0 - 22}" fill="#e8590c" opacity=".25"/><rect x="${x(E.hoy)}" y="22" width="3" height="${CAB0 - 22}" fill="#1f2630"/><rect x="${x(E.hoy)}" y="22" width="38" height="15" rx="7" fill="#1f2630"/><text x="${x(E.hoy) + 19}" y="33" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">HOY</text>`;
   if (R.length) {
     const riesgoDia = d => Math.max(0, ...R.filter(r => d >= r.ini && d <= r.fin).map(r => r.prob));
     for (let d = 1; d <= dias; d++) { const v = riesgoDia(d); c += `<rect x="${x(d)}" y="${CAB0 + 2}" width="${px}" height="6" fill="${v >= 70 ? COL.alto[0] : v >= 40 ? COL.medio[0] : v > 0 ? COL.bajo[0] : "#e3efe0"}"/>`; }
     R.forEach(r => {
       const y = CAB0 + 12 + r.k * 20, col = COL[r.nivel] || COL.medio, w = Math.max(6, r.x2 - r.x1);
       c += `<g><title>${esc(`${r.etiqueta}\nProbabilidad de problema: ${r.prob} % (${r.nivel})\n${r.detalle}\nDía ${r.ini}${r.fin !== r.ini ? " al " + r.fin : ""}`)}</title>`
-        + `<line x1="${r.x1}" x2="${r.x1 + w}" y1="${y + 8}" y2="${y + 8}" stroke="${col[0]}" stroke-width="2"/>`
-        + `<line x1="${r.x1 + 1}" x2="${r.x1 + 1}" y1="${y}" y2="${y + 16}" stroke="${col[0]}" stroke-width="3"/>`
-        + `<line x1="${r.x1 + w - 1}" x2="${r.x1 + w - 1}" y1="${y}" y2="${y + 16}" stroke="${col[0]}" stroke-width="3"/>`
-        + `<text x="${r.x1 + w + 5}" y="${y + 12}" font-size="11" font-weight="700" fill="${col[0]}">${esc(etq(r))}</text></g>`;
+        + `<rect x="${r.x1}" y="${y + 2}" width="${Math.max(12, w)}" height="12" rx="6" fill="${col[1]}" stroke="${col[0]}" stroke-width="1.5"/>`
+        + `<text x="${r.x1 + Math.max(12, w) + 5}" y="${y + 12}" font-size="11" font-weight="700" fill="${col[0]}">${esc(etq(r))}</text></g>`;
     });
     c += `<rect x="${x(E.hoy)}" y="${CAB0}" width="3" height="${ED.cab - CAB0}" fill="#1f2630"/>`;
   }
@@ -158,7 +156,7 @@ function edDibujar() {
     if (ED.modo === "comp" && p.ini_base != null && (p.ini_base !== p.ini || p.fin_base !== p.fin))
       b += `<rect x="${x(p.ini_base)}" y="${y0 - 1.5}" width="${Math.max(3, (p.fin_base - p.ini_base + 1) * px)}" height="${h + 3}" rx="${rx + 1}" fill="none" stroke="#9aa3af" stroke-dasharray="3 3"/>`;
     const f = fnom[p.frente];
-    const tip = `${f.nombre} · ${p.sector}\nCapataz: ${f.capataz}\nEstado: ${{ hecha: "terminado", en_curso: "en curso", pendiente: "por empezar" }[p.estado]} (${Math.round((p.avance || 0) * 100)} %)\nPronóstico: ${edFecha(p.ini)} → ${edFecha(p.fin)}\nPrograma base: ${edFecha(p.ini_base)} → ${edFecha(p.fin_base)}`
+    const tip = `${f.nombre} · ${p.sector}\nJefe de Terreno: ${f.capataz}\nEstado: ${{ hecha: "terminado", en_curso: "en curso", pendiente: "por empezar" }[p.estado]} (${Math.round((p.avance || 0) * 100)} %)\nPronóstico: ${edFecha(p.ini)} → ${edFecha(p.fin)}\nPrograma base: ${edFecha(p.ini_base)} → ${edFecha(p.fin_base)}`
       + (p.fin > p.fin_base ? `\nAtraso respecto del base: ${p.fin - p.fin_base} día(s)` : "") + (rojo ? "\nHay un imprevisto en este frente" : "");
     b += `<g><title>${esc(tip)}</title><rect x="${xa}" y="${y0}" width="${w}" height="${h}" rx="${rx}" fill="${claro}"/>`;
     if (hecho > 0) b += `<rect x="${xa}" y="${y0}" width="${hecho}" height="${h}" rx="${rx}" fill="${fuerte}"/>`;
@@ -181,7 +179,7 @@ function edZoom(fx, fy, cx, cy) {
   caja.scrollLeft = dx * ED.px + ED.lab - cx; caja.scrollTop = dy * RH2 + ED.cab - cy;
 }
 function edVerTodo() {
-  const caja = $("#ed-caja"), E = P.edificio, dias = Math.max(E.fin_obra, E.fin_base) + 3;
+  const caja = $("#ed-caja"), E = P.edificio, dias = Math.max(E.fin_obra, E.fin_base) + 12;
   ED.px = edClamp((caja.clientWidth - ED.lab - 130) / dias, 4, 80);
   const filas = E.sectores.length + 0.6;
   ED.lh = edClamp(((caja.clientHeight - ED.cab - 8) / filas - 14) / E.frentes.length, 14, 30);

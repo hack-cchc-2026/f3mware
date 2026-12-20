@@ -2,10 +2,10 @@
 Agente de coordinación de FaenApp.
 
 Qué hace solo (sin pedir permiso):
-  - Revisa la obra cada vez que un capataz cierra su día y al cambiar de día.
+  - Revisa la obra cada vez que un jefe de terreno cierra su día y al cambiar de día.
   - Detecta el próximo choque entre frentes dentro de la ventana de anticipación.
   - Evalúa alternativas (motor.py) y elige una recomendada por costo total.
-  - Redacta la explicación para el jefe de obra y los avisos para cada capataz.
+  - Redacta la explicación para el jefe de obra y los avisos para cada jefe de terreno.
 
 Qué necesita aprobación humana:
   - Aplicar cualquier cambio de programa (reforzar o ajustar un frente).
@@ -206,7 +206,7 @@ def decidir(p: dict, pid: str, accion: str, alternativa: str | None,
 
 INSTRUCCIONES = """Eres Chuzo, el agente de coordinación de FaenApp, en una obra de construcción en Chile.
 El motor ya calculó un choque entre dos frentes de trabajo y cuatro alternativas con sus costos,
-el estado del programa y, si lo hay, un imprevisto informado por un capataz.
+el estado del programa y, si lo hay, un imprevisto informado por un jefe de terreno.
 Responde SOLO con un objeto JSON válido, sin texto antes ni después, con esta forma exacta:
 {"explicacion": "...", "consejos": ["...", "..."],
  "mensajes": {"esperar": [...], "reforzar": [...], "ajustar": [...], "combinada": [...]}}
@@ -218,7 +218,7 @@ Responde SOLO con un objeto JSON válido, sin texto antes ni después, con esta 
   Si hay imprevisto, el primero es confirmarlo con el jefe de terreno. No des instrucciones de
   seguridad ni cites leyes.
 - "mensajes": para cada alternativa, la lista de avisos que se enviarían si se aprueba,
-  como {"para": "<nombre del capataz> (<frente>)", "texto": "<aviso>"}. Un aviso por capataz
+  como {"para": "<nombre del jefe de terreno> (<frente>)", "texto": "<aviso>"}. Un aviso por jefe de terreno
   afectado, máximo 45 palabras, en español de Chile, directo y respetuoso, como un mensaje
   de WhatsApp de la oficina de obra. Di qué cambia desde mañana y en qué sector.
   Para "esperar", avisa al frente que quedará parado para que planifique tareas alternativas.
