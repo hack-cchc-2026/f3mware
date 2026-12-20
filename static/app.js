@@ -241,7 +241,7 @@ function vistaPerfil() {
     <div class="tarjeta">
       <h2>Tus proyectos</h2>
       ${YO.proyectos.length ? `<table class="lista"><tr><th>Nombre</th><th>Estado</th></tr>${filas}</table>
-        <p class="chico">El color depende de la carta Gantt y del avance: verde en plazo, amarillo hasta 7 días de atraso proyectado, rojo con más. La rayita negra marca el avance que pedía el programa.</p>`
+        <p class="chico">El color depende de la carta Gantt y del avance: azul al día, amarillo (alerta) hasta 7 días de atraso proyectado, rojo (retraso) con más. La rayita negra marca el avance que pedía el programa.</p>`
         : `<p class="suave">Aún no estás asignado a un proyecto.</p>`}
     </div>
     ${u.rol === "jefe" ? formularioImportar() : ""}
@@ -415,7 +415,7 @@ function ganttBarras() {
     </table></div>
     <div class="leyenda"><span style="--c:var(--verde-c)">Realizado</span><span style="--c:var(--azul-c)">Programado</span>
       <span style="--c:var(--rojo-c)">Espera prevista</span><span style="--c:var(--amarillo-c)">Detenido por imprevisto</span>
-      <span style="--c:var(--gris-c)">Parado</span><span style="--c:var(--amarillo)">◆ Sector terminado</span><span style="--c:#2b2f38">▬ Resumen del frente</span></div>`;
+      <span style="--c:var(--gris-c)">Parado</span><span style="--c:var(--amarillo)">◆ Sector terminado</span><span style="--c:#00275E">▬ Resumen del frente</span></div>`;
 }
 
 function gantt() {

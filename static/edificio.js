@@ -54,7 +54,7 @@ function edDibujar() {
 
   // ---- riesgos (palitos |— alerta —|): se reparten en carriles para que no se pisen
   const CAB0 = 68, R = (E.riesgos || []).filter(r => r.fin >= 1);
-  const COL = { alto: ["#d9534f", "#fbe3e1"], medio: ["#e08a00", "#fdf0d5"], bajo: ["#4f9d3a", "#e6f3de"] };
+  const COL = { alto: ["#F01429", "#fde4e6"], medio: ["#e08a00", "#fdf0d5"], bajo: ["#4f9d3a", "#e6f3de"] };
   const ICO = { material: "📦", clima: "🌧️", subcontrato: "📋" };
   const etq = r => `${ICO[r.tipo] || "⚠️"} ${r.prob}%`;
   const carriles = [];
@@ -81,8 +81,8 @@ function edDibujar() {
     c += `<line x1="${x(d)}" x2="${x(d)}" y1="24" y2="${CAB0}" stroke="#d9d3c7"/><text x="${x(d) + 4}" y="37" font-size="11" font-weight="600" fill="#5f6875">d${d}</text>${px * paso >= 34 ? `<text x="${x(d) + 4}" y="50" font-size="10" fill="#8a919c">${edFecha(d)}</text>` : ""}`;
   const dif = E.fin_obra !== E.fin_base;
   c += `<line x1="${x(E.fin_base + 1)}" x2="${x(E.fin_base + 1)}" y1="22" y2="${CAB0}" stroke="#5f6875" stroke-width="1.5"/><text x="${x(E.fin_base + 1) - 4}" y="${CAB0 - 4}" font-size="10" font-weight="700" text-anchor="end" fill="#5f6875" paint-order="stroke" stroke="#fff" stroke-width="3">Fin base</text>`;
-  if (dif) c += `<line x1="${x(E.fin_obra + 1)}" x2="${x(E.fin_obra + 1)}" y1="22" y2="${CAB0}" stroke="#b3261e" stroke-width="1.5"/><text x="${x(E.fin_obra + 1) + 4}" y="${CAB0 - 4}" font-size="10" font-weight="700" fill="#b3261e" paint-order="stroke" stroke="#fff" stroke-width="3">Fin proyectado</text>`;
-  c += `<rect x="${x(E.hoy)}" y="22" width="${px}" height="${CAB0 - 22}" fill="#e8590c" opacity=".25"/><rect x="${x(E.hoy)}" y="22" width="3" height="${CAB0 - 22}" fill="#1f2630"/><rect x="${x(E.hoy)}" y="22" width="38" height="15" rx="7" fill="#1f2630"/><text x="${x(E.hoy) + 19}" y="33" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">HOY</text>`;
+  if (dif) c += `<line x1="${x(E.fin_obra + 1)}" x2="${x(E.fin_obra + 1)}" y1="22" y2="${CAB0}" stroke="#F01429" stroke-width="1.5"/><text x="${x(E.fin_obra + 1) + 4}" y="${CAB0 - 4}" font-size="10" font-weight="700" fill="#F01429" paint-order="stroke" stroke="#fff" stroke-width="3">Fin proyectado</text>`;
+  c += `<rect x="${x(E.hoy)}" y="22" width="${px}" height="${CAB0 - 22}" fill="#FFCE01" opacity=".45"/><rect x="${x(E.hoy)}" y="22" width="3" height="${CAB0 - 22}" fill="#00275E"/><rect x="${x(E.hoy)}" y="22" width="38" height="15" rx="7" fill="#00275E"/><text x="${x(E.hoy) + 19}" y="33" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">HOY</text>`;
   if (R.length) {
     const riesgoDia = d => Math.max(0, ...R.filter(r => d >= r.ini && d <= r.fin).map(r => r.prob));
     for (let d = 1; d <= dias; d++) { const v = riesgoDia(d); c += `<rect x="${x(d)}" y="${CAB0 + 2}" width="${px}" height="6" fill="${v >= 70 ? COL.alto[0] : v >= 40 ? COL.medio[0] : v > 0 ? COL.bajo[0] : "#e3efe0"}"/>`; }
@@ -92,7 +92,7 @@ function edDibujar() {
         + `<rect x="${r.x1}" y="${y + 2}" width="${Math.max(12, w)}" height="12" rx="6" fill="${col[1]}" stroke="${col[0]}" stroke-width="1.5"/>`
         + `<text x="${r.x1 + Math.max(12, w) + 5}" y="${y + 12}" font-size="11" font-weight="700" fill="${col[0]}">${esc(etq(r))}</text></g>`;
     });
-    c += `<rect x="${x(E.hoy)}" y="${CAB0}" width="3" height="${ED.cab - CAB0}" fill="#1f2630"/>`;
+    c += `<rect x="${x(E.hoy)}" y="${CAB0}" width="3" height="${ED.cab - CAB0}" fill="#00275E"/>`;
   }
   c += "</svg>";
   $("#ed-svcab").innerHTML = c;
@@ -112,8 +112,8 @@ function edDibujar() {
     const y = TECHO + i * RH, p = pct(s), luz = p >= 100 ? "#86efac" : activo(s) ? "#fde68a" : "#aab2bd";
     e += `<rect x="12" y="${y + 1}" width="${ED.lab - 24}" height="${RH - 2}" fill="${edif ? "#e6edf5" : "#f3efe7"}" stroke="#5f6875" stroke-width="1.2" ${edif ? "" : 'rx="10"'}/>`;
     if (edif && ED.lab > 180) for (let k = 0; k < 4; k++) e += `<rect x="${ED.lab - 24 - 4 * 18 + k * 18}" y="${y + RH / 2 - 9}" width="12" height="18" rx="2" fill="${luz}" stroke="#475569" stroke-width=".8"/>`;
-    e += `<text x="22" y="${y + RH / 2 - 3}" font-size="13.5" font-weight="800" fill="#1f2630">${edif ? "" : /^casa/i.test(s) ? "🏠 " : "📍 "}${esc(s)}</text><text x="22" y="${y + RH / 2 + 12}" font-size="11" fill="#5f6875">${p} % terminado</text>`;
-    e += `<rect x="22" y="${y + RH - 10}" width="${ED.lab - 44}" height="4" rx="2" fill="#d6d3cc"/><rect x="22" y="${y + RH - 10}" width="${(ED.lab - 44) * p / 100}" height="4" rx="2" fill="#1f7a4d"/>`;
+    e += `<text x="22" y="${y + RH / 2 - 3}" font-size="13.5" font-weight="800" fill="#00275E">${edif ? "" : /^casa/i.test(s) ? "🏠 " : "📍 "}${esc(s)}</text><text x="22" y="${y + RH / 2 + 12}" font-size="11" fill="#5f6875">${p} % terminado</text>`;
+    e += `<rect x="22" y="${y + RH - 10}" width="${ED.lab - 44}" height="4" rx="2" fill="#d6d3cc"/><rect x="22" y="${y + RH - 10}" width="${(ED.lab - 44) * p / 100}" height="4" rx="2" fill="#2E14DB"/>`;
   });
   e += `<rect x="0" y="${H - 3}" width="${ED.lab}" height="4" fill="#65a30d"/></svg>`;
   $("#ed-eti").innerHTML = e;
@@ -121,12 +121,12 @@ function edDibujar() {
   // ---- cuerpo: piezas
   let b = `<svg width="${W}" height="${H}" ${ED_FUENTE}><defs>
     <pattern id="ed-pausa" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f1eee8"/><rect width="2.4" height="6" fill="#9aa3af"/></pattern>
-    <pattern id="ed-roja" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fbe3e1"/><rect width="2.6" height="6" fill="#d9534f"/></pattern></defs>`;
+    <pattern id="ed-roja" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde4e6"/><rect width="2.6" height="6" fill="#F01429"/></pattern></defs>`;
   S.forEach((s, i) => { b += `<rect x="0" y="${TECHO + i * RH}" width="${W}" height="${RH}" fill="${i % 2 ? "#faf8f4" : "#fff"}"/><line x1="0" x2="${W}" y1="${TECHO + (i + 1) * RH}" y2="${TECHO + (i + 1) * RH}" stroke="#d9d3c7"/>`; });
   for (let d = 1; d <= dias; d++) { const w = fechaDe(d).getDay(); if (w === 0 || w === 6) b += `<rect x="${x(d)}" y="0" width="${px}" height="${H}" fill="#f1eee8" opacity=".7"/>`; }
   for (let d = 1; d <= dias; d += paso) b += `<line x1="${x(d)}" x2="${x(d)}" y1="0" y2="${H}" stroke="#eeeae1"/>`;
-  R.filter(r => r.nivel === "alto").forEach(r => { b += `<rect x="${r.x1}" y="0" width="${Math.max(4, r.x2 - r.x1)}" height="${H}" fill="#d9534f" opacity=".07"/>`; });
-  b += `<rect x="${x(E.hoy)}" y="0" width="${px}" height="${H}" fill="#e8590c" opacity=".10"/><rect x="${x(E.hoy)}" y="0" width="2.5" height="${H}" fill="#1f2630" opacity=".85"/>`;
+  R.filter(r => r.nivel === "alto").forEach(r => { b += `<rect x="${r.x1}" y="0" width="${Math.max(4, r.x2 - r.x1)}" height="${H}" fill="#F01429" opacity=".07"/>`; });
+  b += `<rect x="${x(E.hoy)}" y="0" width="${px}" height="${H}" fill="#FFCE01" opacity=".18"/><rect x="${x(E.hoy)}" y="0" width="2.5" height="${H}" fill="#00275E" opacity=".85"/>`;
   b += `<rect x="0" y="${H - 3}" width="${W}" height="4" fill="#65a30d" opacity=".8"/>`;
 
   const yP = (s, f) => TECHO + sIdx[s] * RH + 7 + fIdx[f] * lh;
@@ -143,15 +143,15 @@ function edDibujar() {
     if (sIdx[z.sector] === undefined || ED.modo === "or") return;
     const y0 = yP(z.sector, z.frente), h = lh - 3, rojo = z.tipo === "detenido";
     const tip = `${fnom[z.frente].nombre} · ${z.sector}\n${rojo ? "Detenido por imprevisto" : "Pausa: espera a que el frente anterior libere el sector"}\n${edFecha(z.desde)} → ${edFecha(z.hasta)} (${z.hasta - z.desde + 1} día(s))`;
-    b += `<g><title>${esc(tip)}</title><rect x="${x(z.desde)}" y="${y0}" width="${(z.hasta - z.desde + 1) * px}" height="${h}" rx="4" fill="url(#ed-${rojo ? "roja" : "pausa"})" stroke="${rojo ? "#d9534f" : "#9aa3af"}" stroke-width=".7"/>`;
-    if ((z.hasta - z.desde + 1) * px >= 16) b += `<text x="${x(z.desde) + 4}" y="${y0 + h / 2 + 4}" font-size="11" font-weight="800" fill="${rojo ? "#b3261e" : "#5f6875"}">${rojo ? "!" : "P"}</text>`;
+    b += `<g><title>${esc(tip)}</title><rect x="${x(z.desde)}" y="${y0}" width="${(z.hasta - z.desde + 1) * px}" height="${h}" rx="4" fill="url(#ed-${rojo ? "roja" : "pausa"})" stroke="${rojo ? "#F01429" : "#9aa3af"}" stroke-width=".7"/>`;
+    if ((z.hasta - z.desde + 1) * px >= 16) b += `<text x="${x(z.desde) + 4}" y="${y0 + h / 2 + 4}" font-size="11" font-weight="800" fill="${rojo ? "#F01429" : "#5f6875"}">${rojo ? "!" : "P"}</text>`;
     b += `</g>`;
   });
 
   E.piezas.forEach(p => {
     const [a, z] = tr(p), y0 = yP(p.sector, p.frente), h = lh - 3, w = Math.max(5, (z - a + 1) * px), xa = x(a);
     const col = ED_COLORES[fIdx[p.frente] % 6], rojo = !!detenido(p.frente, p.sector) && ED.modo !== "or", rx = Math.min(5, h / 2);
-    const fuerte = rojo ? "#d9534f" : col, claro = rojo ? "#fbe3e1" : col + "33";
+    const fuerte = rojo ? "#F01429" : col, claro = rojo ? "#fde4e6" : col + "33";
     const hecho = ED.modo === "or" ? 0 : p.estado === "hecha" ? w : w * (p.avance || 0);
     if (ED.modo === "comp" && p.ini_base != null && (p.ini_base !== p.ini || p.fin_base !== p.fin))
       b += `<rect x="${x(p.ini_base)}" y="${y0 - 1.5}" width="${Math.max(3, (p.fin_base - p.ini_base + 1) * px)}" height="${h + 3}" rx="${rx + 1}" fill="none" stroke="#9aa3af" stroke-dasharray="3 3"/>`;
@@ -161,9 +161,9 @@ function edDibujar() {
     b += `<g><title>${esc(tip)}</title><rect x="${xa}" y="${y0}" width="${w}" height="${h}" rx="${rx}" fill="${claro}"/>`;
     if (hecho > 0) b += `<rect x="${xa}" y="${y0}" width="${hecho}" height="${h}" rx="${rx}" fill="${fuerte}"/>`;
     b += `<rect x="${xa}" y="${y0}" width="${w}" height="${h}" rx="${rx}" fill="none" stroke="${fuerte}" stroke-opacity=".75"/>`;
-    if (w >= 18) b += `<text x="${xa + 5}" y="${y0 + h / 2 + 4}" font-size="${Math.min(11, h - 3)}" font-weight="800" fill="${hecho >= Math.min(w, 20) ? "#fff" : "#1f2630"}">${esc(f.codigo)}</text>`;
-    if (w >= 74) b += `<text x="${xa + w - 5}" y="${y0 + h / 2 + 4}" font-size="${Math.min(10, h - 4)}" font-weight="700" text-anchor="end" fill="${hecho >= w - 14 ? "#fff" : "#1f2630"}">${Math.round((p.avance || 0) * 100)} %</text>`;
-    if (rojo) b += `<circle cx="${xa + w}" cy="${y0}" r="7" fill="#d9534f" stroke="#fff" stroke-width="1.5"/><text x="${xa + w}" y="${y0 + 3.5}" font-size="10" font-weight="800" text-anchor="middle" fill="#fff">!</text>`;
+    if (w >= 18) b += `<text x="${xa + 5}" y="${y0 + h / 2 + 4}" font-size="${Math.min(11, h - 3)}" font-weight="800" fill="${hecho >= Math.min(w, 20) ? "#fff" : "#00275E"}">${esc(f.codigo)}</text>`;
+    if (w >= 74) b += `<text x="${xa + w - 5}" y="${y0 + h / 2 + 4}" font-size="${Math.min(10, h - 4)}" font-weight="700" text-anchor="end" fill="${hecho >= w - 14 ? "#fff" : "#00275E"}">${Math.round((p.avance || 0) * 100)} %</text>`;
+    if (rojo) b += `<circle cx="${xa + w}" cy="${y0}" r="7" fill="#F01429" stroke="#fff" stroke-width="1.5"/><text x="${xa + w}" y="${y0 + 3.5}" font-size="10" font-weight="800" text-anchor="middle" fill="#fff">!</text>`;
     b += `</g>`;
   });
   b += `</svg>`;
